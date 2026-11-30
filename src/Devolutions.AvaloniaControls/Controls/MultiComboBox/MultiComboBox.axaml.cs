@@ -259,6 +259,9 @@ public partial class MultiComboBox : SelectingItemsControl
 
     public AvaloniaList<object?> FilteredItems { get; } = [];
 
+    /// <summary>The list shown in the drop-down.</summary>
+    internal ItemsControl DropDownItemsControl => this.innerList;
+
     /// <summary>True when a group selector is configured, i.e. the drop-down is showing grouped items with headers.</summary>
     internal bool IsGrouped => this.isGrouped;
 

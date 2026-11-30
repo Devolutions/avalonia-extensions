@@ -329,6 +329,9 @@ public partial class EditableComboBox : SelectingItemsControl, IInputElement
         set => this.SetValue(MaxDropDownWidthProperty, value);
     }
 
+    /// <summary>The list shown in the drop-down.</summary>
+    internal ItemsControl DropDownItemsControl => this.innerComboBox;
+
     public int MaxLength
     {
         get => this.GetValue(MaxLengthProperty);

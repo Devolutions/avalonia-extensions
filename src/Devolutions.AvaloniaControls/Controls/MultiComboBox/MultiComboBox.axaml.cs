@@ -553,7 +553,7 @@ public partial class MultiComboBox : SelectingItemsControl
             // Chips show an item control's content, not the control.
             object? item = items[i];
             object? shownItem = item is MultiComboBoxItem itemControl ? itemControl.Content : item;
-            texts[i] = (shownItem is not null && chips.TryGetValue(shownItem, out ClosableTag? chip) ? AccessibleContentText.Get(chip) : null) is { Length: > 0 } shown
+            texts[i] = (shownItem is not null && chips.TryGetValue(shownItem, out ClosableTag? chip) ? ReadChip(chip) : null) is { Length: > 0 } shown
                 ? shown
                 : this.GetUnshownItemText(item, shownItem);
         }
@@ -563,24 +563,32 @@ public partial class MultiComboBox : SelectingItemsControl
 
     private string? GetUnshownItemText(object? item, object? shownItem)
     {
-        if (item is Control control)
-        {
-            return ControlAutomationPeer.CreatePeerForElement(control).GetName();
-        }
-
-        if (shownItem is not null && this.EffectiveSelectedItemTemplate is { } template && template.Match(shownItem)
+        // The template the chip would use comes first, for an item control's content too.
+        if (shownItem is not null and not Control && this.EffectiveSelectedItemTemplate is { } template && template.Match(shownItem)
             && template.Build(shownItem) is { } built)
         {
             built.DataContext = shownItem;
-            if (AccessibleContentText.ShownText(built) is { Length: > 0 } templated)
+            if (AccessibleContentText.BuiltText(built) is { Length: > 0 } templated)
             {
                 return templated;
             }
         }
 
+        if (item is Control control)
+        {
+            return ControlAutomationPeer.CreatePeerForElement(control).GetName();
+        }
+
         return this.GetRealizedItemContainer(item) is { } row && AccessibleContentText.Get(row) is { Length: > 0 } rowText
             ? rowText
             : shownItem?.ToString();
+    }
+
+    // Once read, a chip follows its bound label, so a later change is announced.
+    private static string? ReadChip(ClosableTag chip)
+    {
+        chip.EnsureCloseButtonNamed();
+        return AccessibleContentText.Get(chip);
     }
 
     internal ItemsControl InnerList => this.innerList;

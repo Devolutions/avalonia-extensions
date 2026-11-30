@@ -834,6 +834,197 @@ public class MultiComboBoxAccessibilityTests
         }
     }
 
+    [AvaloniaTheory]
+    [InlineData("MacClassic")]
+    [InlineData("DevExpress")]
+    [InlineData("Linux")]
+    [InlineData("WinUI")]
+    public void ItemsShownThroughATemplatedControlAreReadWhenTheirChipsScrollOutOfView(string themeName)
+    {
+        Level[] levels = [.. Levels.Select(static name => new Level(name))];
+        (Window window, MultiComboBox box) = Create(themeName, box =>
+        {
+            box.Width = 90;
+            box.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left;
+            box.ItemsSource = levels;
+            box.ItemTemplate = new FuncDataTemplate<Level>(static (level, _) => new Label { Content = level?.Name });
+            box.SelectedItems!.Clear();
+            foreach (Level level in levels)
+            {
+                box.SelectedItems.Add(level);
+            }
+        });
+
+        try
+        {
+            Assert.True(box.GetVisualDescendants().OfType<ClosableTag>().Count() < 4);
+            Assert.Equal("Error, Warning, Info, Debug", Assert.IsAssignableFrom<IValueProvider>(ControlAutomationPeer.CreatePeerForElement(box)).Value);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("MacClassic")]
+    [InlineData("DevExpress")]
+    [InlineData("Linux")]
+    [InlineData("WinUI")]
+    public void ItemControlsAreReadByTheSelectedTemplateWhenTheirChipsScrollOutOfView(string themeName)
+    {
+        (Window window, MultiComboBox box) = Create(themeName, static box =>
+        {
+            box.Width = 90;
+            box.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left;
+            box.ItemsSource = null;
+            box.SelectedItems!.Clear();
+            foreach (string level in Levels)
+            {
+                box.Items.Add(new MultiComboBoxItem { Content = level, IsSelected = true });
+            }
+
+            box.SelectedItemTemplate = new FuncDataTemplate<string>(static (text, _) => new TextBlock { Text = $"Level {text}" });
+        });
+
+        try
+        {
+            Assert.True(box.GetVisualDescendants().OfType<ClosableTag>().Count() < 4);
+            Assert.Equal(
+                "Level Error, Level Warning, Level Info, Level Debug",
+                Assert.IsAssignableFrom<IValueProvider>(ControlAutomationPeer.CreatePeerForElement(box)).Value);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("MacClassic")]
+    [InlineData("DevExpress")]
+    [InlineData("Linux")]
+    [InlineData("WinUI")]
+    public void TheListReportsSelectedRowsScrolledOutOfView(string themeName)
+    {
+        string[] many = [.. Enumerable.Range(1, 60).Select(static i => $"Item {i}")];
+        (Window window, MultiComboBox box) = Create(themeName, box =>
+        {
+            box.ItemsSource = many;
+            box.SelectedItems!.Clear();
+            box.SelectedItems.Add(many[0]);
+            box.SelectedItems.Add(many[^1]);
+        });
+
+        try
+        {
+            Open(box);
+            ItemsControl list = DropDown(box).OfType<ItemsControl>().Single(static list => list.Name == "PART_ItemsList");
+            Assert.True(list.GetRealizedContainers().Count() < many.Length);
+            ISelectionProvider selection = Assert.IsAssignableFrom<ISelectionProvider>(ControlAutomationPeer.CreatePeerForElement(list));
+            Assert.Equal(["Item 1", "Item 60"], selection.GetSelection().Select(static item => item.GetName()));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("MacClassic")]
+    [InlineData("DevExpress")]
+    [InlineData("Linux")]
+    [InlineData("WinUI")]
+    public void SelectAllThroughAutomationIsAnnouncedWithAPlainList(string themeName)
+    {
+        List<object> selected = ["Error"];
+        (Window window, MultiComboBox box) = Create(themeName, box =>
+        {
+            box.SelectAllText = "Select all";
+            box.SelectedItems = selected;
+        });
+
+        try
+        {
+            AutomationPeer combo = ControlAutomationPeer.CreatePeerForElement(box);
+            int selectionChanges = 0;
+            combo.PropertyChanged += (_, e) =>
+            {
+                if (e.Property == SelectionPatternIdentifiers.SelectionProperty)
+                {
+                    selectionChanges++;
+                }
+            };
+
+            Open(box);
+            ((IToggleProvider)ControlAutomationPeer.CreatePeerForElement(DropDown(box).OfType<MultiComboBoxSelectAllItem>().Single())).Toggle();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(Levels, selected.Cast<string>());
+            Assert.True(selectionChanges > 0);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("MacClassic")]
+    [InlineData("DevExpress")]
+    [InlineData("Linux")]
+    [InlineData("WinUI")]
+    public void AChipFollowsItsLabelOnceItsNameOrTheValueIsRead(string themeName)
+    {
+        RenamableLevel first = new() { Name = "Error" };
+        RenamableLevel second = new() { Name = "Warning" };
+        (Window window, MultiComboBox box) = Create(themeName, box =>
+        {
+            box.SelectedItems!.Clear();
+            box.ItemsSource = new[] { first, second };
+            box.ItemTemplate = new FuncDataTemplate<RenamableLevel>(static (_, _) => new TextBlock { [!TextBlock.TextProperty] = new Binding(nameof(RenamableLevel.Name)) });
+            box.SelectedItems.Add(first);
+            box.SelectedItems.Add(second);
+        });
+
+        try
+        {
+            AutomationPeer combo = ControlAutomationPeer.CreatePeerForElement(box);
+            List<object?> values = [];
+            combo.PropertyChanged += (_, e) =>
+            {
+                if (e.Property == ValuePatternIdentifiers.ValueProperty)
+                {
+                    values.Add(e.NewValue);
+                }
+            };
+
+            // Only the value is read: no chip's children are listed.
+            Assert.Equal("Error, Warning", Assert.IsAssignableFrom<IValueProvider>(combo).Value);
+            first.Name = "Critical";
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(["Critical, Warning"], values);
+
+            // Only a chip's name is read.
+            AutomationPeer chip = ControlChildren(combo).Single(static chip => chip.GetName() == "Warning");
+            List<object?> names = [];
+            chip.PropertyChanged += (_, e) =>
+            {
+                if (e.Property == AutomationElementIdentifiers.NameProperty)
+                {
+                    names.Add(e.NewValue);
+                }
+            };
+
+            second.Name = "Notice";
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(["Notice"], names);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     // TagInput shares the chips.
     [AvaloniaTheory]
     [InlineData("MacClassic")]

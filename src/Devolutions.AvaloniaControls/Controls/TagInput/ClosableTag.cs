@@ -44,6 +44,8 @@ public class ClosableTag : ContentControl
 
     private bool isCloseButtonNamed;
 
+    private bool isRead;
+
     private string? assignedRemoveName;
 
     private TextBlock[] watchedText = [];
@@ -87,6 +89,7 @@ public class ClosableTag : ContentControl
     // Done when an automation client first reads the tag, so tags cost nothing while none is running.
     internal void EnsureCloseButtonNamed()
     {
+        isRead = true;
         if (!isCloseButtonNamed)
         {
             NameCloseButton();
@@ -97,7 +100,7 @@ public class ClosableTag : ContentControl
     private void NameCloseButtonAfterLayout()
     {
         isCloseButtonNamed = false;
-        if (peer is not null)
+        if (isRead)
         {
             Dispatcher.UIThread.Post(EnsureCloseButtonNamed, DispatcherPriority.Loaded);
         }
@@ -105,17 +108,12 @@ public class ClosableTag : ContentControl
 
     private void NameCloseButton()
     {
-        if (closeButton is null)
-        {
-            return;
-        }
-
         isCloseButtonNamed = true;
         string? name = AccessibleContentText.Get(this);
 
         // A name the app gave the button wins.
-        string? current = AutomationProperties.GetName(closeButton);
-        if (string.IsNullOrEmpty(current) || current == assignedRemoveName)
+        if (closeButton is not null
+            && (string.IsNullOrEmpty(AutomationProperties.GetName(closeButton)) || AutomationProperties.GetName(closeButton) == assignedRemoveName))
         {
             assignedRemoveName = RemoveName(name);
             closeButton.SetValue(AutomationProperties.NameProperty, assignedRemoveName, BindingPriority.Style);

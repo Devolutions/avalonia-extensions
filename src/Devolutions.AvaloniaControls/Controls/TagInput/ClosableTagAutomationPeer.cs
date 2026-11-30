@@ -11,7 +11,11 @@ internal sealed class ClosableTagAutomationPeer(ClosableTag owner) : ContentCont
 
     protected override bool IsControlElementCore() => true;
 
-    protected override string? GetNameCore() => AccessibleContentText.Get(owner);
+    protected override string? GetNameCore()
+    {
+        owner.EnsureCloseButtonNamed();
+        return AccessibleContentText.Get(owner);
+    }
 
     // The tag's text is already its name, so its text elements are left out; its buttons and any other content stay.
     protected override IReadOnlyList<AutomationPeer>? GetChildrenCore()

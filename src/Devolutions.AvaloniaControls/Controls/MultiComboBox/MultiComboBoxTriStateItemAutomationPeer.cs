@@ -5,6 +5,7 @@ using Avalonia.Automation;
 using Avalonia.Automation.Peers;
 using Avalonia.Automation.Provider;
 using Avalonia.Controls;
+using Avalonia.LogicalTree;
 
 internal sealed class MultiComboBoxTriStateItemAutomationPeer : ContentControlAutomationPeer, IToggleProvider
 {
@@ -33,6 +34,7 @@ internal sealed class MultiComboBoxTriStateItemAutomationPeer : ContentControlAu
     {
         this.EnsureEnabled();
         this.owner.SetValue(this.isSelectedProperty, this.owner.GetValue(this.isSelectedProperty) is null or false);
+        this.owner.FindLogicalAncestorOfType<MultiComboBox>()?.OnSelectionChangedThroughAutomation();
     }
 
     protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.CheckBox;

@@ -25,7 +25,7 @@ public partial class MultiComboBox
             this.parent = parent;
         }
 
-        protected override AutomationPeer OnCreateAutomationPeer() => new MultiComboBoxListAutomationPeer(this);
+        protected override AutomationPeer OnCreateAutomationPeer() => new MultiComboBoxListAutomationPeer(this, this.parent);
 
         protected override Control CreateContainerForItemOverride(object? item, int index, object? recycleKey) =>
             recycleKey == HeaderRecycleKey

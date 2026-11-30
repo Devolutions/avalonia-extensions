@@ -9,6 +9,8 @@ using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
 using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Automation.Peers;
 using Avalonia.Collections;
 using Avalonia.Controls;
 using Avalonia.Controls.Metadata;
@@ -193,6 +195,8 @@ public partial class MultiComboBox : SelectingItemsControl
 
     private ItemsControl? selectedItemsList;
 
+    private MultiComboBoxAutomationPeer? automationPeer;
+
     private ScrollViewer? selectionScrollViewer;
 
     private bool updateInternal;
@@ -235,6 +239,8 @@ public partial class MultiComboBox : SelectingItemsControl
             [!ScrollViewer.HorizontalScrollBarVisibilityProperty] = this[!ScrollViewer.HorizontalScrollBarVisibilityProperty],
             [!ScrollViewer.VerticalScrollBarVisibilityProperty] = this[!ScrollViewer.VerticalScrollBarVisibilityProperty],
         };
+        this.innerList.Bind(AutomationProperties.NameProperty, this.GetObservable(AutomationProperties.NameProperty), BindingPriority.Style);
+        this.innerList.Bind(AutomationProperties.LabeledByProperty, this.GetObservable(AutomationProperties.LabeledByProperty), BindingPriority.Style);
 
         this.GetObservable(OverflowModeProperty).Subscribe(_ =>
             {
@@ -522,6 +528,77 @@ public partial class MultiComboBox : SelectingItemsControl
         return this.innerList.ContainerFromItem(item) as MultiComboBoxItem;
     }
 
+    internal MultiComboBoxItem? GetRealizedItemContainer(object? item) => this.GetMultiComboBoxItemContainer(item);
+
+    internal string? GetItemText(object? item) => this.GetItemTexts([item])[0];
+
+    // What each item's chip shows. Chips virtualize, so an item without one is read the way its template would show it.
+    internal string?[] GetItemTexts(IReadOnlyList<object?> items)
+    {
+        Dictionary<object, ClosableTag> chips = [];
+        foreach (ClosableTag chip in this.selectedItemsList?.GetRealizedContainers().OfType<ClosableTag>() ?? [])
+        {
+            foreach (object? key in (object?[])[chip.DataContext, chip.Content])
+            {
+                if (key is not null)
+                {
+                    chips.TryAdd(key, chip);
+                }
+            }
+        }
+
+        string?[] texts = new string?[items.Count];
+        for (int i = 0; i < items.Count; i++)
+        {
+            // Chips show an item control's content, not the control.
+            object? item = items[i];
+            object? shownItem = item is MultiComboBoxItem itemControl ? itemControl.Content : item;
+            texts[i] = (shownItem is not null && chips.TryGetValue(shownItem, out ClosableTag? chip) ? AccessibleContentText.Get(chip) : null) is { Length: > 0 } shown
+                ? shown
+                : this.GetUnshownItemText(item, shownItem);
+        }
+
+        return texts;
+    }
+
+    private string? GetUnshownItemText(object? item, object? shownItem)
+    {
+        if (item is Control control)
+        {
+            return ControlAutomationPeer.CreatePeerForElement(control).GetName();
+        }
+
+        if (shownItem is not null && this.EffectiveSelectedItemTemplate is { } template && template.Match(shownItem)
+            && template.Build(shownItem) is { } built)
+        {
+            built.DataContext = shownItem;
+            if (AccessibleContentText.ShownText(built) is { Length: > 0 } templated)
+            {
+                return templated;
+            }
+        }
+
+        return this.GetRealizedItemContainer(item) is { } row && AccessibleContentText.Get(row) is { Length: > 0 } rowText
+            ? rowText
+            : shownItem?.ToString();
+    }
+
+    internal ItemsControl InnerList => this.innerList;
+
+    internal void OnChipTextChanged() => this.automationPeer?.RefreshAfterLayout(selectionChanged: false);
+
+    // Changes made through automation go through the control's own refresh when SelectedItems doesn't announce them itself.
+    internal void OnSelectionChangedThroughAutomation()
+    {
+        if (this.SelectedItems is not INotifyCollectionChanged)
+        {
+            this.DoOnSelectedItemsCollectionChanged();
+            this.automationPeer?.RefreshAfterLayout(selectionChanged: true);
+        }
+    }
+
+    protected override AutomationPeer OnCreateAutomationPeer() => this.automationPeer = new MultiComboBoxAutomationPeer(this);
+
     public void Remove(object? o)
     {
         if (o is not Control chip || this.selectedItemsList is null) return;
@@ -785,6 +862,7 @@ public partial class MultiComboBox : SelectingItemsControl
 
         this.selectedItemsList = e.NameScope.Get<ItemsControl>("PART_SelectedItemsList");
         this.selectedItemsList.ItemsSource = this.displaySelectedItems;
+        AutomationProperties.SetAccessibilityView(this.selectedItemsList, AccessibilityView.Raw);
 
         this.selectionScrollViewer = e.NameScope.Find<ScrollViewer>("PART_SelectionScrollViewer");
         this.selectAllItem = e.NameScope.Find<MultiComboBoxSelectAllItem>("PART_SelectAllItem");
@@ -794,6 +872,7 @@ public partial class MultiComboBox : SelectingItemsControl
         {
             partFilterTextBox[!!TextBox.TextProperty] = this[!!FilterValueProperty];
             partFilterTextBox.GetObservable(TextBox.TextProperty).Subscribe(this.ApplyFilter);
+            partFilterTextBox.Bind(AutomationProperties.NameProperty, this.GetObservable(FilterTextProperty), BindingPriority.Style);
         }
 
         this.selectAllItem?.UpdateSelection();

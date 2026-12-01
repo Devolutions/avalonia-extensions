@@ -10,15 +10,15 @@ internal sealed class EditableComboBoxAutomationPeer : ComboBoxAutomationPeer, I
 {
     private readonly TextBox textBox;
 
-    private readonly Action commitValue;
+    private readonly EditableComboBox field;
 
     private bool isReadOnly;
 
-    public EditableComboBoxAutomationPeer(ComboBox owner, TextBox textBox, Action commitValue)
+    public EditableComboBoxAutomationPeer(ComboBox owner, TextBox textBox, EditableComboBox field)
         : base(owner)
     {
         this.textBox = textBox;
-        this.commitValue = commitValue;
+        this.field = field;
         this.isReadOnly = this.IsTextReadOnly();
         textBox.PropertyChanged += (_, e) =>
         {
@@ -47,6 +47,41 @@ internal sealed class EditableComboBoxAutomationPeer : ComboBoxAutomationPeer, I
         }
     }
 
+    // The field is out of the tree, so its help text, validation errors or tooltip describe this combo box, unless
+    // the app gave the combo box its own.
+    protected override string? GetHelpTextCore()
+    {
+        if (this.Owner.IsSet(AutomationProperties.HelpTextProperty))
+        {
+            return base.GetHelpTextCore();
+        }
+
+        if (AutomationProperties.GetHelpText(this.field) is { Length: > 0 } helpText)
+        {
+            return helpText;
+        }
+
+        if (DataValidationErrors.GetErrors(this.field) is { } errors && errors.Any())
+        {
+            return string.Join(Environment.NewLine, errors.Select(static error => error is Exception exception ? exception.Message : error?.ToString()));
+        }
+
+        return ToolTip.GetTip(this.field) as string ?? base.GetHelpTextCore();
+    }
+
+    // The field's id, else its Name, the fallback Avalonia's peers use, unless the app gave the combo box its own.
+    protected override string? GetAutomationIdCore()
+    {
+        if (this.Owner.IsSet(AutomationProperties.AutomationIdProperty))
+        {
+            return base.GetAutomationIdCore();
+        }
+
+        return AutomationProperties.GetAutomationId(this.field) is { Length: > 0 } id ? id
+            : !string.IsNullOrEmpty(this.field.Name) ? this.field.Name
+            : base.GetAutomationIdCore();
+    }
+
     protected override bool IsKeyboardFocusableCore() => this.textBox.Focusable;
 
     protected override void SetFocusCore() => this.textBox.Focus();
@@ -61,6 +96,6 @@ internal sealed class EditableComboBoxAutomationPeer : ComboBoxAutomationPeer, I
         }
 
         this.textBox.SetCurrentValue(TextBox.TextProperty, value);
-        this.commitValue();
+        this.field.CommitAutomationValue();
     }
 }

@@ -171,7 +171,7 @@ public partial class EditableComboBox
             return true;
         }
 
-        protected override AutomationPeer OnCreateAutomationPeer() => new EditableComboBoxAutomationPeer(this, this.InnerTextBox, this.parent.CommitAutomationValue);
+        protected override AutomationPeer OnCreateAutomationPeer() => new EditableComboBoxAutomationPeer(this, this.InnerTextBox, this.parent);
 
         protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
         {

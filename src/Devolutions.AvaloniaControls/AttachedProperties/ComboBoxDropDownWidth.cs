@@ -26,9 +26,9 @@ using Controls;
 ///   </para>
 ///   <para>
 ///     Works on <see cref="ComboBox" /> (including <see cref="GroupedComboBox" />), <see cref="EditableComboBox" />
-///     and <see cref="MultiComboBox" />. The measured width is kept until the items, the item template, the display
-///     member binding, the item limit, the font or EditableComboBox's MaxDropDownWidth change; it is then measured
-///     again on the next open. Changes while the drop-down is open wait for the next open, and property changes inside
+///     and <see cref="MultiComboBox" />. The measured width is kept until the items, the item template, the item
+///     container theme, the display member binding, the item limit, the font or EditableComboBox's MaxDropDownWidth
+///     change; it is then measured again on the next open. Changes while the drop-down is open wait for the next open, and property changes inside
 ///     an item are not tracked.
 ///   </para>
 ///   <para>
@@ -136,6 +136,7 @@ public static class ComboBoxDropDownWidth
         {
             if (e.Property == ItemsControl.ItemsSourceProperty ||
                 e.Property == ItemsControl.ItemTemplateProperty ||
+                e.Property == ItemsControl.ItemContainerThemeProperty ||
                 e.Property == ItemsControl.DisplayMemberBindingProperty ||
                 e.Property == ItemLimitProperty ||
                 e.Property == TextElement.FontFamilyProperty ||
@@ -361,6 +362,11 @@ public static class ComboBoxDropDownWidth
             bool hiddenByPanel = !container.IsVisible && container.GetVisualParent() is not null;
             if (hiddenByPanel) container.SetCurrentValue(Visual.IsVisibleProperty, true);
 
+            // One given through ItemsSource only joins the list once shown. Until then it is put under the list for as
+            // long as it is measured, so it gets the same styles, resources and templates as the rows on screen.
+            bool parentedHere = container.Parent is null;
+            if (parentedHere) ((ISetLogicalParent)container).SetParent(this.list);
+
             // One never shown has not been given the list's ItemContainerTheme yet: the list gives it the first time
             // it shows it, unless it has a theme of its own. It wears it for as long as it is measured.
             IDisposable? itemContainerTheme = null;
@@ -378,6 +384,7 @@ public static class ComboBoxDropDownWidth
             finally
             {
                 itemContainerTheme?.Dispose();
+                if (parentedHere) ((ISetLogicalParent)container).SetParent(null);
                 if (hiddenByPanel) container.SetCurrentValue(Visual.IsVisibleProperty, false);
             }
         }

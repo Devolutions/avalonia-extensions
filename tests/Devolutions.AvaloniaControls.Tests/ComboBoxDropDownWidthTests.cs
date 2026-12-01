@@ -485,12 +485,7 @@ public class ComboBoxDropDownWidthTests
         try
         {
             // A larger font, which the list only gives an item when it first shows it.
-            Assert.True(combo.TryFindResource(typeof(ComboBoxItem), combo.ActualThemeVariant, out object? baseTheme));
-            var itemContainerTheme = new ControlTheme(typeof(ComboBoxItem))
-            {
-                BasedOn = Assert.IsType<ControlTheme>(baseTheme),
-                Setters = { new Setter(TemplatedControl.FontSizeProperty, 30.0) },
-            };
+            ControlTheme itemContainerTheme = LargeFontItemTheme(combo);
             reference.ItemContainerTheme = itemContainerTheme;
             combo.ItemContainerTheme = itemContainerTheme;
 
@@ -498,6 +493,65 @@ public class ComboBoxDropDownWidthTests
             double widest = WidestWithPropertyOff(reference);
             Assert.True(widest > widestWithoutTheme + ClearlyWider,
                 $"The theme's font should widen the long item ({widestWithoutTheme} -> {widest}).");
+            SetDropDownOpen(combo, true);
+            Assert.Equal(widest, DropDownWidth(combo), Tolerance);
+            Assert.Equal(widest, ScrollAndMeasure(combo, 1.0), Tolerance);
+        }
+        finally
+        {
+            CloseWindow(window);
+        }
+    }
+
+    [AvaloniaFact]
+    public void A_replaced_ItemContainerTheme_is_measured_again_on_the_next_open()
+    {
+        var reference = new ComboBox { MinWidth = 200, HorizontalAlignment = HorizontalAlignment.Left, ItemsSource = LongLastItem(200, 40) };
+        var combo = new ComboBox { MinWidth = 200, HorizontalAlignment = HorizontalAlignment.Left, ItemsSource = LongLastItem(200, 40) };
+        ComboBoxDropDownWidth.SetFitWidestItem(combo, true);
+
+        Window window = ShowWindow(DemoTheme.DevExpress, new StackPanel { Children = { reference, combo } });
+        try
+        {
+            combo.ItemContainerTheme = LargeFontItemTheme(combo);
+            SetDropDownOpen(combo, true);
+            double withLargeFont = DropDownWidth(combo);
+            SetDropDownOpen(combo, false);
+
+            // Back to the theme's own items, which the reference list never left.
+            combo.ItemContainerTheme = null;
+            double widest = WidestWithPropertyOff(reference);
+            Assert.True(withLargeFont > widest + ClearlyWider, $"The large font should widen the drop-down ({widest} -> {withLargeFont}).");
+
+            SetDropDownOpen(combo, true);
+            Assert.Equal(widest, DropDownWidth(combo), Tolerance);
+            Assert.Equal(widest, ScrollAndMeasure(combo, 1.0), Tolerance);
+        }
+        finally
+        {
+            CloseWindow(window);
+        }
+    }
+
+    [AvaloniaFact]
+    public void ComboBoxItems_given_as_ItemsSource_are_measured_with_the_list_styles()
+    {
+        // Items given as ItemsSource are only taken under the list once shown, unlike the ones added to Items.
+        ComboBox CreateCombo() => new()
+        {
+            MinWidth = 200,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            ItemsSource = LongLastItem(200, 40).Select(name => new ComboBoxItem { Content = name }).ToList(),
+        };
+
+        ComboBox reference = CreateCombo();
+        ComboBox combo = CreateCombo();
+        ComboBoxDropDownWidth.SetFitWidestItem(combo, true);
+
+        Window window = ShowWindow(DemoTheme.DevExpress, new StackPanel { Children = { reference, combo } });
+        try
+        {
+            double widest = WidestWithPropertyOff(reference);
             SetDropDownOpen(combo, true);
             Assert.Equal(widest, DropDownWidth(combo), Tolerance);
             Assert.Equal(widest, ScrollAndMeasure(combo, 1.0), Tolerance);
@@ -570,6 +624,17 @@ public class ComboBoxDropDownWidthTests
         {
             CloseWindow(window);
         }
+    }
+
+    /// <summary>The theme's own ComboBoxItem look with a much larger font.</summary>
+    private static ControlTheme LargeFontItemTheme(Control themed)
+    {
+        Assert.True(themed.TryFindResource(typeof(ComboBoxItem), themed.ActualThemeVariant, out object? baseTheme));
+        return new ControlTheme(typeof(ComboBoxItem))
+        {
+            BasedOn = Assert.IsType<ControlTheme>(baseTheme),
+            Setters = { new Setter(TemplatedControl.FontSizeProperty, 30.0) },
+        };
     }
 
     /// <summary>

@@ -8,7 +8,10 @@ using System.Collections.Specialized;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Automation.Peers;
 using Avalonia.Collections;
 using Avalonia.Controls;
 using Avalonia.Controls.Metadata;
@@ -61,6 +64,9 @@ public partial class MultiComboBox : SelectingItemsControl
 
     public static readonly StyledProperty<string> NoResultsTextProperty =
         AvaloniaProperty.Register<MultiComboBox, string>(nameof(NoResultsText), "No results found");
+
+    public static readonly StyledProperty<string?> RemoveItemTextProperty =
+        AvaloniaProperty.Register<MultiComboBox, string?>(nameof(RemoveItemText));
 
     public static readonly StyledProperty<string?> FilterValueProperty =
         AvaloniaProperty.Register<MultiComboBox, string?>(nameof(FilterValue), defaultBindingMode: BindingMode.TwoWay, inherits: true);
@@ -185,6 +191,8 @@ public partial class MultiComboBox : SelectingItemsControl
 
     private readonly AvaloniaList<object?> displaySelectedItems = [];
 
+    private readonly ConditionalWeakTable<ClosableTag, IDisposable> chipsWithRemoveItemText = new();
+
     private TextBox? filterTextbox;
 
     private ContentPresenter? itemsListPresenter;
@@ -192,6 +200,8 @@ public partial class MultiComboBox : SelectingItemsControl
     private MultiComboBoxSelectAllItem? selectAllItem;
 
     private ItemsControl? selectedItemsList;
+
+    private MultiComboBoxAutomationPeer? automationPeer;
 
     private ScrollViewer? selectionScrollViewer;
 
@@ -218,6 +228,7 @@ public partial class MultiComboBox : SelectingItemsControl
         GroupOrderSelectorProperty.Changed.AddClassHandler<MultiComboBox>((x, _) => x.ApplyFilter(null));
         GroupOrderBindingProperty.Changed.AddClassHandler<MultiComboBox>((x, _) => x.ApplyFilter(null));
         EmptyGroupNameProperty.Changed.AddClassHandler<MultiComboBox>((x, _) => x.ApplyFilter(null));
+        RemoveItemTextProperty.Changed.AddClassHandler<MultiComboBox>(static (box, _) => box.OnRemoveItemTextChanged());
 
         // A class handler, not a per-instance subscription to the shared Changed stream, which would keep every
         // MultiComboBox alive and run this for any ComboBox's drop-down, as the property is ComboBox's.
@@ -239,6 +250,8 @@ public partial class MultiComboBox : SelectingItemsControl
             [!ScrollViewer.HorizontalScrollBarVisibilityProperty] = this[!ScrollViewer.HorizontalScrollBarVisibilityProperty],
             [!ScrollViewer.VerticalScrollBarVisibilityProperty] = this[!ScrollViewer.VerticalScrollBarVisibilityProperty],
         };
+        this.innerList.Bind(AutomationProperties.NameProperty, this.GetObservable(AutomationProperties.NameProperty), BindingPriority.Style);
+        this.innerList.Bind(AutomationProperties.LabeledByProperty, this.GetObservable(AutomationProperties.LabeledByProperty), BindingPriority.Style);
 
         this.GetObservable(OverflowModeProperty).Subscribe(_ =>
             {
@@ -298,6 +311,18 @@ public partial class MultiComboBox : SelectingItemsControl
     {
         get => this.GetValue(NoResultsTextProperty);
         set => this.SetValue(NoResultsTextProperty, value);
+    }
+
+    /// <summary>
+    /// Format string for the accessible name of each selected-item chip's remove button, as announced by screen readers.
+    /// <c>{0}</c> is replaced by the chip's text. When <c>null</c>, chips use <see cref="ClosableTag.RemoveText"/>, whose
+    /// default <c>"Remove {0}"</c> gives "Remove Error". Set it to translate that name; translations should keep <c>{0}</c>.
+    /// A malformed format (e.g. an unclosed brace) falls back to the default.
+    /// </summary>
+    public string? RemoveItemText
+    {
+        get => this.GetValue(RemoveItemTextProperty);
+        set => this.SetValue(RemoveItemTextProperty, value);
     }
 
     public string? FilterValue
@@ -404,6 +429,9 @@ public partial class MultiComboBox : SelectingItemsControl
     };
 
     public IDataTemplate? EffectiveSelectedItemTemplate => this.SelectedItemTemplate ?? this.ItemTemplate;
+
+    // The condition under which the field shows AllSelectedText instead of its chips, in every theme.
+    internal bool ShowsAllSelectedText => !string.IsNullOrEmpty(this.AllSelectedText) && this.IsAllSelected == true;
 
     public bool? IsAllSelected
     {
@@ -524,6 +552,146 @@ public partial class MultiComboBox : SelectingItemsControl
         return this.innerList.ContainerFromItem(item) as MultiComboBoxItem;
     }
 
+    internal MultiComboBoxItem? GetRealizedItemContainer(object? item) => this.GetMultiComboBoxItemContainer(item);
+
+    // The drop-down rows currently realized, by item, so a whole selection is matched in one pass.
+    internal Dictionary<object, MultiComboBoxItem> GetRealizedRows()
+    {
+        Dictionary<object, MultiComboBoxItem> rows = [];
+        foreach (MultiComboBoxItem row in this.innerList.GetRealizedContainers().OfType<MultiComboBoxItem>())
+        {
+            if (this.innerList.ItemFromContainer(row) is { } item)
+            {
+                rows.TryAdd(item, row);
+            }
+        }
+
+        return rows;
+    }
+
+    internal string? GetItemText(object? item) => this.GetItemTexts([item])[0];
+
+    // What each item's chip shows. Chips virtualize, so an item without one is read the way its template would show it.
+    internal string?[] GetItemTexts(IReadOnlyList<object?> items)
+    {
+        Dictionary<object, ClosableTag> chips = [];
+        foreach (ClosableTag chip in this.selectedItemsList?.GetRealizedContainers().OfType<ClosableTag>() ?? [])
+        {
+            foreach (object? key in (object?[])[chip.DataContext, chip.Content])
+            {
+                if (key is not null)
+                {
+                    chips.TryAdd(key, chip);
+                }
+            }
+        }
+
+        Dictionary<object, MultiComboBoxItem>? rows = null;
+        string?[] texts = new string?[items.Count];
+        for (int i = 0; i < items.Count; i++)
+        {
+            // Chips show an item control's content, not the control.
+            object? item = items[i];
+            object? shownItem = item is MultiComboBoxItem itemControl ? itemControl.Content : item;
+            texts[i] = (shownItem is not null && chips.TryGetValue(shownItem, out ClosableTag? chip) ? ReadChip(chip) : null) is { Length: > 0 } shown
+                ? shown
+                : this.GetUnshownItemText(item, shownItem, ref rows);
+        }
+
+        return texts;
+    }
+
+    private string? GetUnshownItemText(object? item, object? shownItem, ref Dictionary<object, MultiComboBoxItem>? rows)
+    {
+        // The template the chip would use comes first, for an item control's content too.
+        if (shownItem is not null and not Control && this.EffectiveSelectedItemTemplate is { } template && template.Match(shownItem)
+            && template.Build(shownItem) is { } built)
+        {
+            built.DataContext = shownItem;
+            if (AccessibleContentText.BuiltText(built) is { Length: > 0 } templated)
+            {
+                return templated;
+            }
+        }
+
+        if (item is Control control)
+        {
+            return ControlAutomationPeer.CreatePeerForElement(control).GetName();
+        }
+
+        rows ??= this.GetRealizedRows();
+        return item is not null && rows.TryGetValue(item, out MultiComboBoxItem? row) && AccessibleContentText.Get(row) is { Length: > 0 } rowText
+            ? rowText
+            : shownItem?.ToString();
+    }
+
+    // Once read, a chip follows its bound label, so a later change is announced.
+    private static string? ReadChip(ClosableTag chip)
+    {
+        chip.EnsureCloseButtonNamed();
+        return AccessibleContentText.Get(chip);
+    }
+
+    internal ItemsControl InnerList => this.innerList;
+
+    // Changes made through automation go through the control's own refresh when SelectedItems doesn't announce them itself.
+    internal void OnSelectionChangedThroughAutomation()
+    {
+        if (this.SelectedItems is not INotifyCollectionChanged)
+        {
+            this.DoOnSelectedItemsCollectionChanged();
+        }
+    }
+
+    // A SelectedItems that doesn't announce its changes leaves the automation peer to be told directly.
+    internal void AnnounceUnobservedSelectionChange()
+    {
+        if (this.SelectedItems is not INotifyCollectionChanged)
+        {
+            this.automationPeer?.AnnounceSelectionChangeAfterLayout();
+        }
+    }
+
+    private void OnChipPrepared(object? sender, ContainerPreparedEventArgs e)
+    {
+        if (e.Container is ClosableTag chip)
+        {
+            this.BindRemoveItemText(chip);
+        }
+    }
+
+    // Bound only while set, so a null RemoveItemText leaves the chip's own text, styles included.
+    private void OnRemoveItemTextChanged()
+    {
+        if (this.RemoveItemText is null)
+        {
+            foreach (KeyValuePair<ClosableTag, IDisposable> binding in this.chipsWithRemoveItemText)
+            {
+                binding.Value.Dispose();
+            }
+
+            this.chipsWithRemoveItemText.Clear();
+            return;
+        }
+
+        foreach (ClosableTag chip in this.selectedItemsList?.GetRealizedContainers().OfType<ClosableTag>() ?? [])
+        {
+            this.BindRemoveItemText(chip);
+        }
+    }
+
+    // Once per chip, as chips are recycled. Template priority: the field's text beats a ClosableTag style, and a value
+    // set on the chip itself still wins.
+    private void BindRemoveItemText(ClosableTag chip)
+    {
+        if (this.RemoveItemText is not null && !this.chipsWithRemoveItemText.TryGetValue(chip, out _))
+        {
+            this.chipsWithRemoveItemText.Add(chip, chip.Bind(ClosableTag.RemoveTextProperty, this.GetObservable(RemoveItemTextProperty)!, BindingPriority.Template));
+        }
+    }
+
+    protected override AutomationPeer OnCreateAutomationPeer() => this.automationPeer = new MultiComboBoxAutomationPeer(this);
+
     public void Remove(object? o)
     {
         if (o is not Control chip || this.selectedItemsList is null) return;
@@ -585,6 +753,7 @@ public partial class MultiComboBox : SelectingItemsControl
         this.RaiseDirectPropertyChanged(IsAllSelectedProperty);
 
         this.updateInternal = false;
+        this.AnnounceUnobservedSelectionChange();
     }
 
     public void Clear() => this.DeselectAll();
@@ -617,30 +786,16 @@ public partial class MultiComboBox : SelectingItemsControl
     {
         if (this.SelectedItems is null || items.Count == 0) return;
 
-        this.updateInternal = true;
-
-        foreach (object item in items)
+        this.ChangeSelection(items, selected =>
         {
-            this.GetMultiComboBoxItemContainer(item)?.BeginUpdate();
-        }
-
-        foreach (object item in items)
-        {
-            if (!this.SelectedItems.Contains(item))
+            foreach (object item in items)
             {
-                this.SelectedItems.Add(item);
+                if (!selected.Contains(item))
+                {
+                    selected.Add(item);
+                }
             }
-        }
-
-        foreach (object item in items)
-        {
-            this.GetMultiComboBoxItemContainer(item)?.EndUpdate();
-        }
-
-        this.updateInternal = false;
-
-        this.SyncDisplaySelectedItems();
-        this.ApplyCurrentSelectionState();
+        });
     }
 
     /// <summary>
@@ -651,22 +806,68 @@ public partial class MultiComboBox : SelectingItemsControl
     {
         if (this.SelectedItems is null || items.Count == 0) return;
 
+        this.ChangeSelection(items, selected =>
+        {
+            foreach (object item in items)
+            {
+                while (selected.Contains(item))
+                {
+                    selected.Remove(item);
+                }
+            }
+        });
+    }
+
+    // Makes the item the only one selected without passing through an empty selection; an item already selected stays.
+    internal void SelectOnlyFromAutomation(object? item)
+    {
+        if (this.SelectedItems is null) return;
+
+        object?[] others = [.. this.SelectedItems.Cast<object?>().Where(selected => !Equals(selected, item))];
+        this.ChangeSelection([.. others, item], selected =>
+        {
+            if (!selected.Contains(item))
+            {
+                selected.Add(item);
+            }
+
+            foreach (object? other in others)
+            {
+                selected.Remove(other);
+            }
+        });
+    }
+
+    internal void SetSelectedFromAutomation(object? item, bool isSelected)
+    {
+        if (this.SelectedItems is null || this.SelectedItems.Contains(item) == isSelected) return;
+
+        this.ChangeSelection([item], selected =>
+        {
+            if (isSelected)
+            {
+                selected.Add(item);
+            }
+            else
+            {
+                selected.Remove(item);
+            }
+        });
+    }
+
+    // Batched under updateInternal so each collection notification doesn't refresh the drop-down; it refreshes once after.
+    private void ChangeSelection(IReadOnlyList<object?> touchedItems, Action<IList> change)
+    {
         this.updateInternal = true;
 
-        foreach (object item in items)
+        foreach (object? item in touchedItems)
         {
             this.GetMultiComboBoxItemContainer(item)?.BeginUpdate();
         }
 
-        foreach (object item in items)
-        {
-            while (this.SelectedItems.Contains(item))
-            {
-                this.SelectedItems.Remove(item);
-            }
-        }
+        change(this.SelectedItems!);
 
-        foreach (object item in items)
+        foreach (object? item in touchedItems)
         {
             this.GetMultiComboBoxItemContainer(item)?.EndUpdate();
         }
@@ -675,6 +876,7 @@ public partial class MultiComboBox : SelectingItemsControl
 
         this.SyncDisplaySelectedItems();
         this.ApplyCurrentSelectionState();
+        this.AnnounceUnobservedSelectionChange();
     }
 
     protected override void OnInitialized()
@@ -785,8 +987,15 @@ public partial class MultiComboBox : SelectingItemsControl
         this.itemsListPresenter.Content = this.innerList;
 
 
+        if (this.selectedItemsList is not null)
+        {
+            this.selectedItemsList.ContainerPrepared -= this.OnChipPrepared;
+        }
+
         this.selectedItemsList = e.NameScope.Get<ItemsControl>("PART_SelectedItemsList");
         this.selectedItemsList.ItemsSource = this.displaySelectedItems;
+        this.selectedItemsList.ContainerPrepared += this.OnChipPrepared;
+        AutomationProperties.SetAccessibilityView(this.selectedItemsList, AccessibilityView.Raw);
 
         this.selectionScrollViewer = e.NameScope.Find<ScrollViewer>("PART_SelectionScrollViewer");
         this.selectAllItem = e.NameScope.Find<MultiComboBoxSelectAllItem>("PART_SelectAllItem");
@@ -796,6 +1005,7 @@ public partial class MultiComboBox : SelectingItemsControl
         {
             partFilterTextBox[!!TextBox.TextProperty] = this[!!FilterValueProperty];
             partFilterTextBox.GetObservable(TextBox.TextProperty).Subscribe(this.ApplyFilter);
+            partFilterTextBox.Bind(AutomationProperties.NameProperty, this.GetObservable(FilterTextProperty), BindingPriority.Style);
         }
 
         this.selectAllItem?.UpdateSelection();
@@ -991,6 +1201,7 @@ public partial class MultiComboBox : SelectingItemsControl
         // Trigger validation automatically when collection mutates
         // This works with any INotifyDataErrorInfo implementation
         this.TriggerCollectionValidation();
+        this.AnnounceUnobservedSelectionChange();
     }
     
     [UnconditionalSuppressMessage("Trimming", "IL2075",

@@ -533,6 +533,21 @@ public partial class MultiComboBox : SelectingItemsControl
 
     internal MultiComboBoxItem? GetRealizedItemContainer(object? item) => this.GetMultiComboBoxItemContainer(item);
 
+    // The drop-down rows currently realized, by item, so a whole selection is matched in one pass.
+    internal Dictionary<object, MultiComboBoxItem> GetRealizedRows()
+    {
+        Dictionary<object, MultiComboBoxItem> rows = [];
+        foreach (MultiComboBoxItem row in this.innerList.GetRealizedContainers().OfType<MultiComboBoxItem>())
+        {
+            if (this.innerList.ItemFromContainer(row) is { } item)
+            {
+                rows.TryAdd(item, row);
+            }
+        }
+
+        return rows;
+    }
+
     internal string? GetItemText(object? item) => this.GetItemTexts([item])[0];
 
     // What each item's chip shows. Chips virtualize, so an item without one is read the way its template would show it.
@@ -550,6 +565,7 @@ public partial class MultiComboBox : SelectingItemsControl
             }
         }
 
+        Dictionary<object, MultiComboBoxItem>? rows = null;
         string?[] texts = new string?[items.Count];
         for (int i = 0; i < items.Count; i++)
         {
@@ -558,13 +574,13 @@ public partial class MultiComboBox : SelectingItemsControl
             object? shownItem = item is MultiComboBoxItem itemControl ? itemControl.Content : item;
             texts[i] = (shownItem is not null && chips.TryGetValue(shownItem, out ClosableTag? chip) ? ReadChip(chip) : null) is { Length: > 0 } shown
                 ? shown
-                : this.GetUnshownItemText(item, shownItem);
+                : this.GetUnshownItemText(item, shownItem, ref rows);
         }
 
         return texts;
     }
 
-    private string? GetUnshownItemText(object? item, object? shownItem)
+    private string? GetUnshownItemText(object? item, object? shownItem, ref Dictionary<object, MultiComboBoxItem>? rows)
     {
         // The template the chip would use comes first, for an item control's content too.
         if (shownItem is not null and not Control && this.EffectiveSelectedItemTemplate is { } template && template.Match(shownItem)
@@ -582,7 +598,8 @@ public partial class MultiComboBox : SelectingItemsControl
             return ControlAutomationPeer.CreatePeerForElement(control).GetName();
         }
 
-        return this.GetRealizedItemContainer(item) is { } row && AccessibleContentText.Get(row) is { Length: > 0 } rowText
+        rows ??= this.GetRealizedRows();
+        return item is not null && rows.TryGetValue(item, out MultiComboBoxItem? row) && AccessibleContentText.Get(row) is { Length: > 0 } rowText
             ? rowText
             : shownItem?.ToString();
     }

@@ -82,8 +82,9 @@ internal sealed class MultiComboBoxAutomationPeer : ControlAutomationPeer, IExpa
             this.unrealizedSelection.Remove(gone);
         }
 
+        Dictionary<object, MultiComboBoxItem> rows = this.owner.GetRealizedRows();
         return selected
-            .Select(item => this.owner.GetRealizedItemContainer(item) is { } row
+            .Select(item => rows.TryGetValue(item, out MultiComboBoxItem? row)
                 ? CreatePeerForElement(row)
                 : this.UnrealizedPeer(item))
             .ToList();

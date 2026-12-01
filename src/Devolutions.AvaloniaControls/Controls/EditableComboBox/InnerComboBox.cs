@@ -83,6 +83,8 @@ public partial class EditableComboBox
 
         public InnerTextBox InnerTextBox { get; init; }
 
+        internal EditableComboBox Field => this.parent;
+
         public Popup? Popup { get; private set; }
 
         public Thickness FocusedBorderThickness
@@ -171,7 +173,7 @@ public partial class EditableComboBox
             return true;
         }
 
-        protected override AutomationPeer OnCreateAutomationPeer() => new EditableComboBoxAutomationPeer(this, this.InnerTextBox, this.parent);
+        protected override AutomationPeer OnCreateAutomationPeer() => new EditableComboBoxAutomationPeer(this);
 
         protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
         {

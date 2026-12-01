@@ -14,13 +14,13 @@ internal sealed class EditableComboBoxAutomationPeer : ComboBoxAutomationPeer, I
 
     private bool isReadOnly;
 
-    public EditableComboBoxAutomationPeer(ComboBox owner, TextBox textBox, EditableComboBox field)
+    public EditableComboBoxAutomationPeer(EditableComboBox.InnerComboBox owner)
         : base(owner)
     {
-        this.textBox = textBox;
-        this.field = field;
+        this.textBox = owner.InnerTextBox;
+        this.field = owner.Field;
         this.isReadOnly = this.IsTextReadOnly();
-        textBox.PropertyChanged += (_, e) =>
+        this.textBox.PropertyChanged += (_, e) =>
         {
             if (e.Property == TextBox.TextProperty)
             {

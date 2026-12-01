@@ -8,6 +8,7 @@ using Avalonia.Controls.Documents;
 using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
+using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
@@ -146,16 +147,17 @@ public static class NumericUpDownBehavior
     private static bool IsValidNumericChar(char c) => char.IsDigit(c) || c is '.' or ',' or '-' or '+';
 
     /// <summary>
-    /// Puts a floor on PART_TextPresenter's MinWidth: the width of the widest bound in the presenter's own font. The
-    /// template around it (text box padding and border, inner content, spinner buttons, the theme's MinWidth) then
-    /// adds its own width through layout, the same in every theme.
+    /// Puts a floor on PART_TextPresenter's MinWidth: the width of the widest bound in the presenter's own font, when it
+    /// is larger than the MinWidth already there. The template around it (text box padding and border, inner content,
+    /// spinner buttons, the theme's MinWidth) then adds its own width through layout, the same in every theme.
     /// </summary>
     private sealed class RangeSizer
     {
         private readonly NumericUpDown nud;
         private TextBox? textBox;
         private TextPresenter? presenter;
-        private double themeMinWidth;
+        private IDisposable? floorValue;
+        private double appliedFloor;
 
         public RangeSizer(NumericUpDown nud)
         {
@@ -197,14 +199,12 @@ public static class NumericUpDownBehavior
             if (this.presenter is not null)
             {
                 this.presenter.PropertyChanged -= this.OnPresenterPropertyChanged;
-                this.presenter.ClearValue(Layoutable.MinWidthProperty);
+                this.RemoveFloor();
             }
 
             this.presenter = newPresenter;
             if (this.presenter is not null)
             {
-                // What the template gives the presenter, before this floor: kept if it is the larger.
-                this.themeMinWidth = this.presenter.MinWidth;
                 this.presenter.PropertyChanged += this.OnPresenterPropertyChanged;
                 this.Update();
             }
@@ -247,14 +247,22 @@ public static class NumericUpDownBehavior
 
             // The presenter arranges its text at the ceiling of its width.
             double floor = Math.Ceiling(widest);
-            if (floor <= this.themeMinWidth)
+            if (this.floorValue is not null && floor == this.appliedFloor) return;
+
+            // Set above every other value, as an animation would be, so removing it gives back exactly the MinWidth the
+            // template, a style or code put there; and only when it is larger than that MinWidth.
+            this.RemoveFloor();
+            if (floor > this.presenter.MinWidth)
             {
-                this.presenter.ClearValue(Layoutable.MinWidthProperty);
+                this.floorValue = this.presenter.SetValue(Layoutable.MinWidthProperty, floor, BindingPriority.Animation);
+                this.appliedFloor = floor;
             }
-            else if (this.presenter.MinWidth != floor)
-            {
-                this.presenter.MinWidth = floor;
-            }
+        }
+
+        private void RemoveFloor()
+        {
+            this.floorValue?.Dispose();
+            this.floorValue = null;
         }
 
         /// <summary>The width of <paramref name="value"/> as the presenter would lay it out.</summary>

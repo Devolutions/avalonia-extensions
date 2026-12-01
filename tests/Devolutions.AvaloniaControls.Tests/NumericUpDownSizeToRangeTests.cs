@@ -3,6 +3,7 @@ using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
+using Avalonia.Data;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -191,6 +192,41 @@ public class NumericUpDownSizeToRangeTests
         }
     }
 
+    public static readonly TheoryData<string, BindingPriority> ThemesAndPresenterPriorities = CombinePriorities();
+
+    [AvaloniaTheory]
+    [MemberData(nameof(ThemesAndPresenterPriorities))]
+    public void Keeps_a_MinWidth_already_on_the_text_presenter(string theme, BindingPriority priority)
+    {
+        // A MinWidth the template (Template priority) or code (local value) put on PART_TextPresenter.
+        var nud = new NumericUpDown { Maximum = 9, Value = 1 };
+        var window = Show(theme, nud);
+        try
+        {
+            var presenter = Presenter(nud);
+            presenter.SetValue(Layoutable.MinWidthProperty, 100d, priority);
+            window.UpdateLayout();
+
+            NumericUpDownBehavior.SetSizeToRange(nud, true);
+            window.UpdateLayout();
+            Assert.Equal(100, presenter.MinWidth);
+            Assert.True(presenter.Bounds.Width + 0.01 >= 100, $"The presenter shrank to {presenter.Bounds.Width:F2}.");
+
+            nud.Maximum = 99999999999999999999m;
+            window.UpdateLayout();
+            Assert.True(presenter.MinWidth > 100, $"A range wider than 100 should raise the floor, MinWidth is {presenter.MinWidth}.");
+
+            NumericUpDownBehavior.SetSizeToRange(nud, false);
+            window.UpdateLayout();
+            Assert.Equal(100, presenter.MinWidth);
+            Assert.True(presenter.Bounds.Width + 0.01 >= 100, $"The presenter shrank to {presenter.Bounds.Width:F2}.");
+        }
+        finally
+        {
+            Close(window);
+        }
+    }
+
     [AvaloniaTheory]
     [MemberData(nameof(Themes))]
     public void NumericOnly_still_filters_typed_text(string theme)
@@ -218,6 +254,18 @@ public class NumericUpDownSizeToRangeTests
         foreach (string theme in new[] { "DevExpress", "MacOS", "Linux", "WinUI" })
             foreach (string range in ranges)
                 data.Add(theme, range);
+        return data;
+    }
+
+    private static TheoryData<string, BindingPriority> CombinePriorities()
+    {
+        var data = new TheoryData<string, BindingPriority>();
+        foreach (string theme in new[] { "DevExpress", "MacOS", "Linux", "WinUI" })
+        {
+            data.Add(theme, BindingPriority.LocalValue);
+            data.Add(theme, BindingPriority.Template);
+        }
+
         return data;
     }
 

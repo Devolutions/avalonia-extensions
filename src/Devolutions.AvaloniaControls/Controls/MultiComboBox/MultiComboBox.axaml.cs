@@ -409,6 +409,9 @@ public partial class MultiComboBox : SelectingItemsControl
 
     public IDataTemplate? EffectiveSelectedItemTemplate => this.SelectedItemTemplate ?? this.ItemTemplate;
 
+    // The condition under which the field shows AllSelectedText instead of its chips, in every theme.
+    internal bool ShowsAllSelectedText => !string.IsNullOrEmpty(this.AllSelectedText) && this.IsAllSelected == true;
+
     public bool? IsAllSelected
     {
         get

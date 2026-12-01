@@ -1009,6 +1009,34 @@ public class MultiComboBoxAccessibilityTests
         }
     }
 
+    [AvaloniaTheory]
+    [InlineData("MacClassic")]
+    [InlineData("DevExpress")]
+    [InlineData("Linux")]
+    [InlineData("WinUI")]
+    public void TheValueIsTheAllSelectedSummaryWhenTheFieldShowsIt(string themeName)
+    {
+        (Window window, MultiComboBox box) = Create(themeName, static box => box.AllSelectedText = "All levels");
+
+        try
+        {
+            AutomationPeer combo = ControlAutomationPeer.CreatePeerForElement(box);
+            IValueProvider value = Assert.IsAssignableFrom<IValueProvider>(combo);
+            box.SelectAll();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("All levels", value.Value);
+            Assert.Equal(4, Assert.IsAssignableFrom<ISelectionProvider>(combo).GetSelection().Count);
+
+            box.SelectedItems!.Remove("Debug");
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Error, Warning, Info", value.Value);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     // TagInput shares the chips.
     [AvaloniaTheory]
     [InlineData("MacClassic")]

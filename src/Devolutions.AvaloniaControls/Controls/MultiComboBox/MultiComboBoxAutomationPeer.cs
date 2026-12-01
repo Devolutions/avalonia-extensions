@@ -50,7 +50,10 @@ internal sealed class MultiComboBoxAutomationPeer : ControlAutomationPeer, IExpa
 
     public bool IsReadOnly => true;
 
-    public string? Value => string.Join(", ", this.owner.GetItemTexts([.. this.SelectedItems()]).OfType<string>());
+    // What the field shows: its AllSelectedText summary when it shows that, else the selected items' text.
+    public string? Value => this.owner.ShowsAllSelectedText
+        ? this.owner.AllSelectedText
+        : string.Join(", ", this.owner.GetItemTexts([.. this.SelectedItems()]).OfType<string>());
 
     public bool CanSelectMultiple => true;
 

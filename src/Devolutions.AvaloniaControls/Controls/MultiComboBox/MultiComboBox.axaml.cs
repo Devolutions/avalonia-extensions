@@ -593,8 +593,6 @@ public partial class MultiComboBox : SelectingItemsControl
 
     internal ItemsControl InnerList => this.innerList;
 
-    internal void OnChipTextChanged() => this.automationPeer?.RefreshAfterLayout(selectionChanged: false);
-
     // Changes made through automation go through the control's own refresh when SelectedItems doesn't announce them itself.
     internal void OnSelectionChangedThroughAutomation()
     {
@@ -609,7 +607,7 @@ public partial class MultiComboBox : SelectingItemsControl
     {
         if (this.SelectedItems is not INotifyCollectionChanged)
         {
-            this.automationPeer?.RefreshAfterLayout(selectionChanged: true);
+            this.automationPeer?.AnnounceSelectionChangeAfterLayout();
         }
     }
 

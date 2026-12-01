@@ -124,7 +124,6 @@ public class ClosableTag : ContentControl
         if (hasShownName && name != shownName)
         {
             peer?.RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, shownName, name);
-            this.FindAncestorOfType<MultiComboBox>()?.OnChipTextChanged();
         }
 
         shownName = name;

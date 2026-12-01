@@ -23,7 +23,6 @@ internal sealed class MultiComboBoxAutomationPeer : ControlAutomationPeer, IExpa
 
     private bool refreshPending;
 
-    private bool selectionChanged;
 
     public MultiComboBoxAutomationPeer(MultiComboBox owner)
         : base(owner)
@@ -40,7 +39,7 @@ internal sealed class MultiComboBoxAutomationPeer : ControlAutomationPeer, IExpa
             else if (e.Property == MultiComboBox.SelectedItemsProperty)
             {
                 this.WatchSelectedItems();
-                this.RefreshAfterLayout(selectionChanged: true);
+                this.AnnounceSelectionChangeAfterLayout();
             }
         };
     }
@@ -118,9 +117,8 @@ internal sealed class MultiComboBoxAutomationPeer : ControlAutomationPeer, IExpa
     }
 
     // After the chips update, as they supply the shown text; once per batch, as select all changes items one by one.
-    internal void RefreshAfterLayout(bool selectionChanged)
+    internal void AnnounceSelectionChangeAfterLayout()
     {
-        this.selectionChanged |= selectionChanged;
         if (this.refreshPending)
         {
             return;
@@ -131,12 +129,8 @@ internal sealed class MultiComboBoxAutomationPeer : ControlAutomationPeer, IExpa
             () =>
             {
                 this.refreshPending = false;
-                if (this.selectionChanged)
-                {
-                    this.selectionChanged = false;
-                    this.RaisePropertyChangedEvent(SelectionPatternIdentifiers.SelectionProperty, null, null);
-                    CreatePeerForElement(this.owner.InnerList).RaisePropertyChangedEvent(SelectionPatternIdentifiers.SelectionProperty, null, null);
-                }
+                this.RaisePropertyChangedEvent(SelectionPatternIdentifiers.SelectionProperty, null, null);
+                CreatePeerForElement(this.owner.InnerList).RaisePropertyChangedEvent(SelectionPatternIdentifiers.SelectionProperty, null, null);
 
                 string? value = this.Value;
                 if (value != this.announcedValue)
@@ -148,7 +142,7 @@ internal sealed class MultiComboBoxAutomationPeer : ControlAutomationPeer, IExpa
             DispatcherPriority.Loaded);
     }
 
-    private void OnSelectedItemsChanged(object? sender, NotifyCollectionChangedEventArgs e) => this.RefreshAfterLayout(selectionChanged: true);
+    private void OnSelectedItemsChanged(object? sender, NotifyCollectionChangedEventArgs e) => this.AnnounceSelectionChangeAfterLayout();
 
     private static ExpandCollapseState ToState(bool isOpen) => isOpen ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed;
 

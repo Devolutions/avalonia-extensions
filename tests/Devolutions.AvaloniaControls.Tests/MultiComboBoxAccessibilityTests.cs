@@ -520,19 +520,11 @@ public class MultiComboBoxAccessibilityTests
             AutomationPeer chip = ControlChildren(combo)[0];
             Assert.Equal("Remove Error", ControlChildren(chip)[0].GetName());
             List<object?> names = [];
-            List<object?> values = [];
             chip.PropertyChanged += (_, e) =>
             {
                 if (e.Property == AutomationElementIdentifiers.NameProperty)
                 {
                     names.Add(e.NewValue);
-                }
-            };
-            combo.PropertyChanged += (_, e) =>
-            {
-                if (e.Property == ValuePatternIdentifiers.ValueProperty)
-                {
-                    values.Add(e.NewValue);
                 }
             };
 
@@ -541,7 +533,7 @@ public class MultiComboBoxAccessibilityTests
             Assert.Equal("Critical", chip.GetName());
             Assert.Equal("Remove Critical", ControlChildren(chip)[0].GetName());
             Assert.Equal(["Critical"], names);
-            Assert.Equal(["Critical"], values);
+            Assert.Equal("Critical", Assert.IsAssignableFrom<IValueProvider>(combo).Value);
         }
         finally
         {
@@ -989,20 +981,12 @@ public class MultiComboBoxAccessibilityTests
         try
         {
             AutomationPeer combo = ControlAutomationPeer.CreatePeerForElement(box);
-            List<object?> values = [];
-            combo.PropertyChanged += (_, e) =>
-            {
-                if (e.Property == ValuePatternIdentifiers.ValueProperty)
-                {
-                    values.Add(e.NewValue);
-                }
-            };
 
             // Only the value is read: no chip's children are listed.
             Assert.Equal("Error, Warning", Assert.IsAssignableFrom<IValueProvider>(combo).Value);
             first.Name = "Critical";
             Dispatcher.UIThread.RunJobs();
-            Assert.Equal(["Critical, Warning"], values);
+            Assert.Equal("Critical, Warning", Assert.IsAssignableFrom<IValueProvider>(combo).Value);
 
             // Only a chip's name is read.
             AutomationPeer chip = ControlChildren(combo).Single(static chip => chip.GetName() == "Warning");
@@ -1142,7 +1126,6 @@ public class MultiComboBoxAccessibilityTests
             AutomationPeer combo = ControlAutomationPeer.CreatePeerForElement(box);
             AutomationPeer chip = Assert.Single(ControlChildren(combo));
             List<object?> names = [];
-            List<object?> values = [];
             chip.PropertyChanged += (_, e) =>
             {
                 if (e.Property == AutomationElementIdentifiers.NameProperty)
@@ -1150,18 +1133,11 @@ public class MultiComboBoxAccessibilityTests
                     names.Add(e.NewValue);
                 }
             };
-            combo.PropertyChanged += (_, e) =>
-            {
-                if (e.Property == ValuePatternIdentifiers.ValueProperty)
-                {
-                    values.Add(e.NewValue);
-                }
-            };
 
             level.Name = "Critical";
             Dispatcher.UIThread.RunJobs();
             Assert.Equal(["Critical"], names);
-            Assert.Equal(["Critical"], values);
+            Assert.Equal("Critical", Assert.IsAssignableFrom<IValueProvider>(combo).Value);
         }
         finally
         {

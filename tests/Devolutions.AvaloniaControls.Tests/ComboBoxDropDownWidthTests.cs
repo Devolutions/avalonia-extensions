@@ -297,6 +297,169 @@ public class ComboBoxDropDownWidthTests
         }
     }
 
+    [AvaloniaFact]
+    public void A_raised_MaxDropDownWidth_is_measured_again_on_the_next_open()
+    {
+        var combo = new EditableComboBox
+        {
+            MinWidth = 200,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            AllowCustomValue = false,
+            MaxDropDownWidth = 300,
+            ItemsSource = SampleApp.Models.LongItemsSample.Names,
+        };
+        ComboBoxDropDownWidth.SetFitWidestItem(combo, true);
+
+        Window window = ShowWindow(DemoTheme.DevExpress, combo);
+        try
+        {
+            SetDropDownOpen(combo, true);
+            double capped = DropDownWidth(combo);
+            SetDropDownOpen(combo, false);
+
+            combo.MaxDropDownWidth = 800;
+            SetDropDownOpen(combo, true);
+            double raised = DropDownWidth(combo);
+            Assert.True(raised > capped + ClearlyWider, $"The raised limit should let the drop-down open wider ({capped} -> {raised}).");
+            Assert.Equal(raised, ScrollAndMeasure(combo, 1.0), Tolerance);
+        }
+        finally
+        {
+            CloseWindow(window);
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_items_panel_keeps_its_own_MinWidth(bool virtualizing)
+    {
+        const double panelMinWidth = 400;
+        var combo = new ComboBox
+        {
+            MinWidth = 200,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            ItemsSource = LongLastItem(200, 2),
+            ItemsPanel = new FuncTemplate<Panel?>(() => virtualizing
+                ? new VirtualizingStackPanel { MinWidth = panelMinWidth }
+                : new StackPanel { MinWidth = panelMinWidth }),
+        };
+        ComboBoxDropDownWidth.SetFitWidestItem(combo, true);
+
+        Window window = ShowWindow(DemoTheme.DevExpress, combo);
+        try
+        {
+            // Every item is shorter than the panel's own minimum: the drop-down is never made narrower than it.
+            SetDropDownOpen(combo, true);
+            Assert.True(DropDownWidth(combo) >= panelMinWidth - Tolerance, $"The drop-down is {DropDownWidth(combo)} wide, under the panel's MinWidth.");
+            SetDropDownOpen(combo, false);
+
+            // Turning the property off takes back only what it set.
+            ComboBoxDropDownWidth.SetFitWidestItem(combo, false);
+            Assert.Equal(panelMinWidth, Assert.IsAssignableFrom<Panel>(combo.ItemsPanelRoot).MinWidth);
+        }
+        finally
+        {
+            CloseWindow(window);
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Inline_ComboBoxItems_are_measured_too(bool shownBefore)
+    {
+        var combo = new ComboBox { MinWidth = 200, HorizontalAlignment = HorizontalAlignment.Left };
+        foreach (string name in LongLastItem(200, 40))
+        {
+            combo.Items.Add(new ComboBoxItem { Content = name });
+        }
+
+        Window window = ShowWindow(DemoTheme.DevExpress, combo);
+        try
+        {
+            // Shown before: every item has been on screen once, and the panel keeps them, hidden, once scrolled away.
+            double widest = shownBefore ? WidestWithPropertyOff(combo) : double.NaN;
+
+            ComboBoxDropDownWidth.SetFitWidestItem(combo, true);
+            SetDropDownOpen(combo, true);
+            double atTop = DropDownWidth(combo);
+            if (shownBefore)
+            {
+                Assert.Equal(widest, atTop, Tolerance);
+            }
+            else
+            {
+                Assert.True(atTop > 200 + ClearlyWider, $"The drop-down should open as wide as the long last item, not {atTop}.");
+            }
+
+            Assert.Equal(atTop, ScrollAndMeasure(combo, 1.0), Tolerance);
+            Assert.Equal(atTop, ScrollAndMeasure(combo, 0), Tolerance);
+        }
+        finally
+        {
+            CloseWindow(window);
+        }
+    }
+
+    [AvaloniaFact]
+    public void Control_items_are_measured_without_taking_them_from_the_rows_on_screen()
+    {
+        var combo = new ComboBox { MinWidth = 200, HorizontalAlignment = HorizontalAlignment.Left };
+        foreach (string name in LongLastItem(200, 40))
+        {
+            combo.Items.Add(new TextBlock { Text = name });
+        }
+
+        // On from the start: measured on the first open, while the top rows already show their text blocks.
+        ComboBoxDropDownWidth.SetFitWidestItem(combo, true);
+
+        Window window = ShowWindow(DemoTheme.DevExpress, combo);
+        try
+        {
+            SetDropDownOpen(combo, true);
+            double atTop = DropDownWidth(combo);
+            Assert.True(atTop > 200 + ClearlyWider, $"The drop-down should open as wide as the long last item, not {atTop}.");
+
+            var firstRow = Assert.IsAssignableFrom<ContentControl>(combo.ContainerFromIndex(0));
+            var firstText = Assert.IsType<TextBlock>(firstRow.Content);
+            Assert.Same(firstRow, firstText.FindAncestorOfType<ContentControl>());
+
+            Assert.Equal(atTop, ScrollAndMeasure(combo, 1.0), Tolerance);
+            Assert.Equal(atTop, ScrollAndMeasure(combo, 0), Tolerance);
+        }
+        finally
+        {
+            CloseWindow(window);
+        }
+    }
+
+    [AvaloniaFact]
+    public void Containers_that_must_not_be_recycled_get_a_row_of_their_own()
+    {
+        var combo = new NonRecyclingComboBox
+        {
+            MinWidth = 200,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            ItemsSource = LongLastItem(200, 40),
+        };
+
+        Window window = ShowWindow(DemoTheme.DevExpress, combo);
+        try
+        {
+            double widest = WidestWithPropertyOff(combo);
+
+            ComboBoxDropDownWidth.SetFitWidestItem(combo, true);
+            SetDropDownOpen(combo, true);
+            Assert.Equal(widest, DropDownWidth(combo), Tolerance);
+            Assert.All(combo.CreateKeys, key => Assert.Null(key));
+        }
+        finally
+        {
+            CloseWindow(window);
+        }
+    }
+
     /// <summary>
     ///   The drop-down stops at the EditableComboBox's MaxDropDownWidth, and its items stay inside the visible part
     ///   of the list rather than running under its right edge.
@@ -433,4 +596,24 @@ public class ComboBoxDropDownWidthTests
     }
 
     private sealed record NamedItem(string Name);
+
+    /// <summary>A ComboBox whose containers must never be recycled (a null recycle key), recording the keys it is given.</summary>
+    private sealed class NonRecyclingComboBox : ComboBox
+    {
+        public List<object?> CreateKeys { get; } = [];
+
+        protected override Type StyleKeyOverride => typeof(ComboBox);
+
+        protected override bool NeedsContainerOverride(object? item, int index, out object? recycleKey)
+        {
+            recycleKey = null;
+            return true;
+        }
+
+        protected override Control CreateContainerForItemOverride(object? item, int index, object? recycleKey)
+        {
+            this.CreateKeys.Add(recycleKey);
+            return new ComboBoxItem();
+        }
+    }
 }

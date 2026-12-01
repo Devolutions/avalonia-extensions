@@ -6,7 +6,9 @@ using System.Collections.Specialized;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.Controls.Generators;
 using Avalonia.Controls.Primitives;
+using Avalonia.Data;
 using Avalonia.Layout;
 using Avalonia.VisualTree;
 using Controls;
@@ -25,8 +27,13 @@ using Controls;
 ///   <para>
 ///     Works on <see cref="ComboBox" /> (including <see cref="GroupedComboBox" />), <see cref="EditableComboBox" />
 ///     and <see cref="MultiComboBox" />. The measured width is kept until the items, the item template, the display
-///     member binding, the item limit or the font change; it is then measured again on the next open. Changes
-///     while the drop-down is open wait for the next open, and property changes inside an item are not tracked.
+///     member binding, the item limit, the font or EditableComboBox's MaxDropDownWidth change; it is then measured
+///     again on the next open. Changes while the drop-down is open wait for the next open, and property changes inside
+///     an item are not tracked.
+///   </para>
+///   <para>
+///     The items panel's own MinWidth is kept: the drop-down is never narrower than it, and turning the property off
+///     takes back only the width it set.
 ///   </para>
 ///   <para>
 ///     Items past the limit are not measured up front: the drop-down still widens when one of them scrolls into
@@ -64,8 +71,6 @@ public static class ComboBoxDropDownWidth
 
     private sealed class Tracker : IDisposable
     {
-        private static readonly object NullRecycleKey = new();
-
         private readonly SelectingItemsControl owner;
 
         // The list shown in the drop-down: the owner itself for a ComboBox, an inner list for the composite controls.
@@ -82,6 +87,11 @@ public static class ComboBoxDropDownWidth
         private readonly IDisposable openSubscription;
 
         private Panel? panel;
+
+        // The width set on the panel, above its own MinWidth, so that it can be taken back without touching that value.
+        private IDisposable? minWidthOverride;
+
+        private double appliedWidth = double.NaN;
 
         private bool isStale = true;
 
@@ -132,7 +142,9 @@ public static class ComboBoxDropDownWidth
                 e.Property == TextElement.FontSizeProperty ||
                 e.Property == TextElement.FontStyleProperty ||
                 e.Property == TextElement.FontWeightProperty ||
-                e.Property == TextElement.FontStretchProperty)
+                e.Property == TextElement.FontStretchProperty ||
+                // Measured rows are capped at EditableComboBox's MaxDropDownWidth.
+                (sender is EditableComboBox && e.Property.Name == nameof(EditableComboBox.MaxDropDownWidth)))
             {
                 this.isStale = true;
             }
@@ -189,7 +201,9 @@ public static class ComboBoxDropDownWidth
             if (this.panel is null) return;
 
             this.panel.LayoutUpdated -= this.OnPanelLayoutUpdated;
-            this.panel.ClearValue(Layoutable.MinWidthProperty);
+            this.minWidthOverride?.Dispose();
+            this.minWidthOverride = null;
+            this.appliedWidth = double.NaN;
             this.panel = null;
         }
 
@@ -221,15 +235,25 @@ public static class ComboBoxDropDownWidth
             double available = LayoutInformation.GetPreviousMeasureConstraint(virtualizingPanel)?.Width ?? double.PositiveInfinity;
             double width = Math.Min(Math.Max(this.measuredWidth, this.widestWhileOpen), available);
 
-            if (!width.Equals(virtualizingPanel.MinWidth))
+            // Never under the panel's own MinWidth (local, styled or bound), which stays underneath untouched.
+            Optional<double> ownMinWidth = virtualizingPanel.GetBaseValue(Layoutable.MinWidthProperty);
+            if (ownMinWidth.HasValue)
             {
-                virtualizingPanel.MinWidth = width;
+                width = Math.Max(width, ownMinWidth.Value);
+            }
+
+            if (!width.Equals(this.appliedWidth))
+            {
+                this.appliedWidth = width;
+                this.minWidthOverride?.Dispose();
+                this.minWidthOverride = virtualizingPanel.SetValue(Layoutable.MinWidthProperty, width, BindingPriority.Animation);
             }
         }
 
         /// <summary>
         ///   Fills one real row from the list's own container generator with each of the first items in turn, and
-        ///   returns the widest. One row per kind of container (such as group headers) is reused for every item.
+        ///   returns the widest. One row per kind of container (such as group headers) is reused for every item; a
+        ///   container that must not be recycled (a null recycle key) gets a row of its own.
         /// </summary>
         private double MeasureWidestItem()
         {
@@ -243,7 +267,6 @@ public static class ComboBoxDropDownWidth
             // A row that needs to be on screen to show its value is put in the visual tree for as long as it is
             // measured. Nothing is laid out or drawn in between: it is gone before this method returns.
             AdornerLayer? host = this.measureRowsOnScreen ? AdornerLayer.GetAdornerLayer(this.owner) : null;
-            var unbounded = new Size(double.PositiveInfinity, double.PositiveInfinity);
             double widest = 0;
 
             try
@@ -252,10 +275,33 @@ public static class ComboBoxDropDownWidth
                 {
                     object? item = items[index];
 
-                    // An item that is its own container (a ComboBoxItem declared in XAML) cannot be borrowed.
-                    if (!generator.NeedsContainer(item, index, out object? recycleKey)) continue;
+                    // An item that is itself a control and is on screen sits in one of the panel's rows, which the
+                    // panel already counts: it cannot be shown in a second row.
+                    if (item is Visual { IsVisible: true } shown && shown.GetVisualParent() is not null) continue;
 
-                    recycleKey ??= NullRecycleKey;
+                    if (!generator.NeedsContainer(item, index, out object? recycleKey))
+                    {
+                        // An item that is its own container (a ComboBoxItem declared in XAML) is measured as it is,
+                        // off screen, under the list it already belongs to.
+                        if (item is Layoutable ownContainer) widest = Math.Max(widest, MeasureOwnContainer(ownContainer));
+                        continue;
+                    }
+
+                    if (recycleKey is null)
+                    {
+                        Control single = this.CreateRow(generator, item, index, recycleKey: null, host);
+                        try
+                        {
+                            widest = Math.Max(widest, MeasureUnbounded(single));
+                        }
+                        finally
+                        {
+                            RemoveRow(generator, single, host);
+                        }
+
+                        continue;
+                    }
+
                     if (rows.TryGetValue(recycleKey, out Control? row))
                     {
                         // Preparing only fills what is unset, so clear the row first, as the panel does when it recycles one.
@@ -264,39 +310,72 @@ public static class ComboBoxDropDownWidth
                     }
                     else
                     {
-                        row = generator.CreateContainer(item, index, recycleKey);
-                        generator.PrepareItemContainer(row, item, index);
-
-                        // Under the list, so the row gets the same styles, resources and templates as the rows on screen.
-                        // Set before the row joins the host, which then leaves the row's logical parent alone.
-                        ((ISetLogicalParent)row).SetParent(this.list);
+                        row = this.CreateRow(generator, item, index, recycleKey, host);
                         rows.Add(recycleKey, row);
-                        host?.Children.Add(row);
                     }
 
-                    // A new item only invalidates the row's presenter: every level above would answer with the
-                    // previous item's size.
-                    row.InvalidateMeasure();
-                    foreach (Visual descendant in row.GetVisualDescendants())
-                    {
-                        (descendant as Layoutable)?.InvalidateMeasure();
-                    }
-
-                    row.Measure(unbounded);
-                    widest = Math.Max(widest, row.DesiredSize.Width);
+                    widest = Math.Max(widest, MeasureUnbounded(row));
                 }
             }
             finally
             {
                 foreach (Control row in rows.Values)
                 {
-                    host?.Children.Remove(row);
-                    generator.ClearItemContainer(row);
-                    ((ISetLogicalParent)row).SetParent(null);
+                    RemoveRow(generator, row, host);
                 }
             }
 
             return widest;
+        }
+
+        private Control CreateRow(ItemContainerGenerator generator, object? item, int index, object? recycleKey, AdornerLayer? host)
+        {
+            Control row = generator.CreateContainer(item, index, recycleKey);
+            generator.PrepareItemContainer(row, item, index);
+
+            // Under the list, so the row gets the same styles, resources and templates as the rows on screen.
+            // Set before the row joins the host, which then leaves the row's logical parent alone.
+            ((ISetLogicalParent)row).SetParent(this.list);
+            host?.Children.Add(row);
+            return row;
+        }
+
+        private static void RemoveRow(ItemContainerGenerator generator, Control row, AdornerLayer? host)
+        {
+            host?.Children.Remove(row);
+            generator.ClearItemContainer(row);
+            ((ISetLogicalParent)row).SetParent(null);
+        }
+
+        private static double MeasureOwnContainer(Layoutable container)
+        {
+            // Once shown and scrolled away, the panel keeps such a container, hidden, until it shows it again. It is
+            // shown for as long as it is measured, and hidden again the way the panel hides it.
+            bool hiddenByPanel = !container.IsVisible && container.GetVisualParent() is not null;
+            if (hiddenByPanel) container.SetCurrentValue(Visual.IsVisibleProperty, true);
+
+            try
+            {
+                return MeasureUnbounded(container);
+            }
+            finally
+            {
+                if (hiddenByPanel) container.SetCurrentValue(Visual.IsVisibleProperty, false);
+            }
+        }
+
+        private static double MeasureUnbounded(Layoutable row)
+        {
+            // A new item only invalidates the row's presenter: every level above would answer with the previous
+            // item's size.
+            row.InvalidateMeasure();
+            foreach (Visual descendant in row.GetVisualDescendants())
+            {
+                (descendant as Layoutable)?.InvalidateMeasure();
+            }
+
+            row.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            return row.DesiredSize.Width;
         }
     }
 }

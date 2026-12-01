@@ -17,6 +17,16 @@ Please see commits if you're curious. However we will do our best to call out ke
 - **BREAKING:** `GroupedTileListBoxAutomationPeer` and `GroupedTileListBoxItemAutomationPeer` are now internal, like the
   library's other automation peers. The controls' accessibility is unchanged.
 
+- MultiComboBox is now a combo box to UI Automation and screen readers: it opens and closes, its value is the selected
+  items (or `AllSelectedText` when the field shows it), and it reports its whole selection. Its chips are named by their
+  text, with remove buttons named "Remove {0}"; its drop-down is a named multi-select list whose items report and
+  change their own state. `TagInput`'s chips get the same names.
+- Added `MultiComboBox.RemoveItemText` and `ClosableTag.RemoveText` to translate the chips' remove-button names.
+
+  > **Behaviour change for UI automation:** the field is now a `ComboBox` instead of a `List`, and the drop-down items'
+  > checkboxes are no longer separate elements: each item is one `ListItem` with the Selection Item pattern. Tests
+  > that clicked an item's checkbox need to select the item instead.
+
 ## v2026.6.23
 
 > **BREAKING:** This release line requires Avalonia 12. `2026.6.16` is the last stable release compatible with Avalonia 11.

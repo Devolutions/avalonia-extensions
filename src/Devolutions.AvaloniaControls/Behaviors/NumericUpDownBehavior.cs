@@ -1,17 +1,35 @@
 namespace Devolutions.AvaloniaControls.Behaviors;
 
+using System.Globalization;
+using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Media.TextFormatting;
 
 public static class NumericUpDownBehavior
 {
     public static readonly AttachedProperty<bool> NumericOnlyProperty =
         AvaloniaProperty.RegisterAttached<NumericUpDown, bool>("NumericOnly", typeof(NumericUpDownBehavior));
+
+    /// <summary>
+    /// Sizes the control to the widest value its range can show (its <see cref="NumericUpDown.Minimum"/> and
+    /// <see cref="NumericUpDown.Maximum"/>, formatted as it shows them), so its width no longer follows its value.
+    /// The width is a floor: an explicit Width, Stretch and a theme's larger MinWidth still win. A bound left at its
+    /// default (<see cref="decimal.MinValue"/> or <see cref="decimal.MaxValue"/>) is ignored.
+    /// </summary>
+    public static readonly AttachedProperty<bool> SizeToRangeProperty =
+        AvaloniaProperty.RegisterAttached<NumericUpDown, bool>("SizeToRange", typeof(NumericUpDownBehavior));
+
+    private static readonly ConditionalWeakTable<NumericUpDown, RangeSizer> RangeSizers = new();
 
     static NumericUpDownBehavior()
     {
@@ -38,11 +56,32 @@ public static class NumericUpDownBehavior
                 }
             }
         });
+
+        SizeToRangeProperty.Changed.Subscribe(args =>
+        {
+            if (args.Sender is NumericUpDown nud)
+            {
+                bool enable = args.NewValue.GetValueOrDefault<bool>();
+                if (enable)
+                {
+                    if (!RangeSizers.TryGetValue(nud, out _)) RangeSizers.Add(nud, new RangeSizer(nud));
+                }
+                else if (RangeSizers.TryGetValue(nud, out RangeSizer? sizer))
+                {
+                    sizer.Detach();
+                    RangeSizers.Remove(nud);
+                }
+            }
+        });
     }
 
     public static void SetNumericOnly(NumericUpDown element, bool value) => element.SetValue(NumericOnlyProperty, value);
 
     public static bool GetNumericOnly(NumericUpDown element) => element.GetValue(NumericOnlyProperty);
+
+    public static void SetSizeToRange(NumericUpDown element, bool value) => element.SetValue(SizeToRangeProperty, value);
+
+    public static bool GetSizeToRange(NumericUpDown element) => element.GetValue(SizeToRangeProperty);
 
     private static void OnTemplateApplied(object? sender, TemplateAppliedEventArgs e)
     {
@@ -105,4 +144,148 @@ public static class NumericUpDownBehavior
     }
 
     private static bool IsValidNumericChar(char c) => char.IsDigit(c) || c is '.' or ',' or '-' or '+';
+
+    /// <summary>
+    /// Puts a floor on PART_TextPresenter's MinWidth: the width of the widest bound in the presenter's own font. The
+    /// template around it (text box padding and border, inner content, spinner buttons, the theme's MinWidth) then
+    /// adds its own width through layout, the same in every theme.
+    /// </summary>
+    private sealed class RangeSizer
+    {
+        private readonly NumericUpDown nud;
+        private TextBox? textBox;
+        private TextPresenter? presenter;
+        private double themeMinWidth;
+
+        public RangeSizer(NumericUpDown nud)
+        {
+            this.nud = nud;
+            nud.TemplateApplied += this.OnTemplateApplied;
+            nud.PropertyChanged += this.OnNumericUpDownPropertyChanged;
+            this.AttachTextBox(nud.GetTemplateDescendants().OfType<TextBox>().FirstOrDefault(t => t.Name == "PART_TextBox"));
+        }
+
+        public void Detach()
+        {
+            this.nud.TemplateApplied -= this.OnTemplateApplied;
+            this.nud.PropertyChanged -= this.OnNumericUpDownPropertyChanged;
+            this.AttachTextBox(null);
+        }
+
+        private void OnTemplateApplied(object? sender, TemplateAppliedEventArgs e) =>
+            this.AttachTextBox(e.NameScope.Find<TextBox>("PART_TextBox"));
+
+        private void OnTextBoxTemplateApplied(object? sender, TemplateAppliedEventArgs e) =>
+            this.AttachPresenter(e.NameScope.Find<TextPresenter>("PART_TextPresenter"));
+
+        private void AttachTextBox(TextBox? newTextBox)
+        {
+            if (this.textBox != newTextBox)
+            {
+                if (this.textBox is not null) this.textBox.TemplateApplied -= this.OnTextBoxTemplateApplied;
+                this.textBox = newTextBox;
+                if (this.textBox is not null) this.textBox.TemplateApplied += this.OnTextBoxTemplateApplied;
+            }
+
+            this.AttachPresenter(this.textBox?.GetTemplateDescendants().OfType<TextPresenter>().FirstOrDefault(p => p.Name == "PART_TextPresenter"));
+        }
+
+        private void AttachPresenter(TextPresenter? newPresenter)
+        {
+            if (this.presenter == newPresenter) return;
+
+            if (this.presenter is not null)
+            {
+                this.presenter.PropertyChanged -= this.OnPresenterPropertyChanged;
+                this.presenter.ClearValue(Layoutable.MinWidthProperty);
+            }
+
+            this.presenter = newPresenter;
+            if (this.presenter is not null)
+            {
+                // What the template gives the presenter, before this floor: kept if it is the larger.
+                this.themeMinWidth = this.presenter.MinWidth;
+                this.presenter.PropertyChanged += this.OnPresenterPropertyChanged;
+                this.Update();
+            }
+        }
+
+        private void OnNumericUpDownPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+        {
+            if (e.Property == NumericUpDown.MinimumProperty
+                || e.Property == NumericUpDown.MaximumProperty
+                || e.Property == NumericUpDown.FormatStringProperty
+                || e.Property == NumericUpDown.NumberFormatProperty
+                || e.Property == NumericUpDown.TextConverterProperty)
+            {
+                this.Update();
+            }
+        }
+
+        private void OnPresenterPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+        {
+            if (e.Property == TextElement.FontFamilyProperty
+                || e.Property == TextElement.FontSizeProperty
+                || e.Property == TextElement.FontStyleProperty
+                || e.Property == TextElement.FontWeightProperty
+                || e.Property == TextElement.FontStretchProperty
+                || e.Property == TextElement.FontFeaturesProperty
+                || e.Property == TextPresenter.LetterSpacingProperty
+                || e.Property == Visual.FlowDirectionProperty)
+            {
+                this.Update();
+            }
+        }
+
+        private void Update()
+        {
+            if (this.presenter is null) return;
+
+            double widest = 0;
+            if (this.nud.Minimum != decimal.MinValue) widest = this.Measure(this.nud.Minimum);
+            if (this.nud.Maximum != decimal.MaxValue) widest = Math.Max(widest, this.Measure(this.nud.Maximum));
+
+            // The presenter arranges its text at the ceiling of its width.
+            double floor = Math.Ceiling(widest);
+            if (floor <= this.themeMinWidth)
+            {
+                this.presenter.ClearValue(Layoutable.MinWidthProperty);
+            }
+            else if (this.presenter.MinWidth != floor)
+            {
+                this.presenter.MinWidth = floor;
+            }
+        }
+
+        /// <summary>The width of <paramref name="value"/> as the presenter would lay it out.</summary>
+        private double Measure(decimal value)
+        {
+            string? text = this.Format(value);
+            if (string.IsNullOrEmpty(text)) return 0;
+
+            TextPresenter p = this.presenter!;
+            using var layout = new TextLayout(
+                text,
+                new Typeface(p.FontFamily, p.FontStyle, p.FontWeight, p.FontStretch),
+                p.FontSize,
+                flowDirection: p.FlowDirection,
+                letterSpacing: p.LetterSpacing,
+                fontFeatures: p.FontFeatures);
+            return layout.WidthIncludingTrailingWhitespace;
+        }
+
+        /// <summary><paramref name="value"/> as NumericUpDown shows it (its own value-to-text conversion).</summary>
+        private string? Format(decimal value)
+        {
+            if (this.nud.TextConverter is { } converter)
+            {
+                return converter.ConvertBack(value, typeof(string), null, CultureInfo.CurrentCulture)?.ToString();
+            }
+
+            string format = this.nud.FormatString ?? string.Empty;
+            return format.Contains("{0")
+                ? string.Format(this.nud.NumberFormat, format, value)
+                : value.ToString(format, this.nud.NumberFormat);
+        }
+    }
 }

@@ -7,6 +7,8 @@ using System.Collections.Specialized;
 using System.Diagnostics.CodeAnalysis;
 using System.Reactive.Disposables;
 using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Automation.Peers;
 using Avalonia.Collections;
 using Avalonia.Controls;
 using Avalonia.Controls.Metadata;
@@ -176,6 +178,8 @@ public partial class EditableComboBox : SelectingItemsControl, IInputElement
 
         InputElement.FocusableProperty.OverrideDefaultValue<EditableComboBox>(true);
 
+        AutomationProperties.AccessibilityViewProperty.OverrideDefaultValue<EditableComboBox>(AccessibilityView.Raw);
+
         GroupSelectorProperty.Changed.AddClassHandler<EditableComboBox>((x, _) => x.FillItems());
         GroupBindingProperty.Changed.AddClassHandler<EditableComboBox>((x, _) => x.FillItems());
         GroupOrderAlphabeticalProperty.Changed.AddClassHandler<EditableComboBox>((x, _) => x.FillItems());
@@ -239,6 +243,8 @@ public partial class EditableComboBox : SelectingItemsControl, IInputElement
             [!InnerComboBox.FocusedBorderThicknessProperty] = this[!FocusedBorderThicknessProperty],
             [!InnerComboBox.MaxDropDownWidthProperty] = this[!MaxDropDownWidthProperty],
         };
+
+        this.ForwardAccessibility();
 
         this.GetObservable(ModeProperty).Subscribe(mode => this.innerComboBox.ValueFilterDropdown = mode == EditableComboBoxMode.Filter);
         this.innerComboBox.SelectionChanged += this.OnSelectionChanged;
@@ -563,6 +569,19 @@ public partial class EditableComboBox : SelectingItemsControl, IInputElement
         recycleKey = null;
         return false;
     }
+
+    // Style priority, so an app's styles or local values on the inner parts still win.
+    private void ForwardAccessibility()
+    {
+        this.innerComboBox.Bind(AutomationProperties.NameProperty, this.GetObservable(AutomationProperties.NameProperty), BindingPriority.Style);
+        this.innerComboBox.Bind(AutomationProperties.AccessKeyProperty, this.GetObservable(AutomationProperties.AccessKeyProperty), BindingPriority.Style);
+        this.innerComboBox.Bind(AutomationProperties.AcceleratorKeyProperty, this.GetObservable(AutomationProperties.AcceleratorKeyProperty), BindingPriority.Style);
+        this.innerComboBox.Bind(AutomationProperties.LabeledByProperty, this.GetObservable(AutomationProperties.LabeledByProperty), BindingPriority.Style);
+        this.innerTextBox.Bind(AutomationProperties.NameProperty, this.GetObservable(AutomationProperties.NameProperty), BindingPriority.Style);
+        this.innerTextBox.Bind(AutomationProperties.LabeledByProperty, this.GetObservable(AutomationProperties.LabeledByProperty), BindingPriority.Style);
+    }
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new EditableComboBoxContainerAutomationPeer(this);
 
     protected override void OnGotFocus(FocusChangedEventArgs e)
     {
@@ -1109,6 +1128,21 @@ public partial class EditableComboBox : SelectingItemsControl, IInputElement
     private void OnTextChanged(object? sender, TextChangedEventArgs e)
     {
         this.SelectItemFromText();
+    }
+
+    // A value set by an assistive technology is committed as Enter would, and checked as leaving the field would,
+    // since the edit usually doesn't have focus to be left.
+    internal void CommitAutomationValue()
+    {
+        this.SelectItemFromText();
+        if (this.innerComboBox.SelectedIndex >= 0)
+        {
+            this.UpdateSelection();
+        }
+        else if (!this.innerTextBox.IsFocused && !this.IsDropDownOpen)
+        {
+            this.RevertToSelectedItemIfNeeded();
+        }
     }
 
     private void RevertToSelectedItemIfNeeded()

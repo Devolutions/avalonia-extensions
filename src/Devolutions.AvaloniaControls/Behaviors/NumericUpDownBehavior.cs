@@ -158,6 +158,7 @@ public static class NumericUpDownBehavior
         private TextPresenter? presenter;
         private IDisposable? floorValue;
         private double appliedFloor;
+        private bool settingFloor;
 
         public RangeSizer(NumericUpDown nud)
         {
@@ -224,6 +225,13 @@ public static class NumericUpDownBehavior
 
         private void OnPresenterPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
         {
+            // The presenter's own MinWidth changed (not this floor): compare the floor with it again.
+            if (e.Property == Layoutable.MinWidthProperty)
+            {
+                if (!this.settingFloor) this.Update();
+                return;
+            }
+
             if (e.Property == TextElement.FontFamilyProperty
                 || e.Property == TextElement.FontSizeProperty
                 || e.Property == TextElement.FontStyleProperty
@@ -247,22 +255,44 @@ public static class NumericUpDownBehavior
 
             // The presenter arranges its text at the ceiling of its width.
             double floor = Math.Ceiling(widest);
+
+            // The MinWidth the template, a style or code gave the presenter, without this floor. A change to it while
+            // the floor is set raises no event, so it is only compared again on the next update.
+            double ownMinWidth = this.presenter.GetBaseValue(Layoutable.MinWidthProperty).GetValueOrDefault();
+            if (floor <= ownMinWidth)
+            {
+                this.RemoveFloor();
+                return;
+            }
+
             if (this.floorValue is not null && floor == this.appliedFloor) return;
 
-            // Set above every other value, as an animation would be, so removing it gives back exactly the MinWidth the
-            // template, a style or code put there; and only when it is larger than that MinWidth.
+            // Set above every other value, as an animation would be, so removing it gives back exactly that MinWidth.
             this.RemoveFloor();
-            if (floor > this.presenter.MinWidth)
+            this.settingFloor = true;
+            try
             {
                 this.floorValue = this.presenter.SetValue(Layoutable.MinWidthProperty, floor, BindingPriority.Animation);
                 this.appliedFloor = floor;
+            }
+            finally
+            {
+                this.settingFloor = false;
             }
         }
 
         private void RemoveFloor()
         {
-            this.floorValue?.Dispose();
-            this.floorValue = null;
+            this.settingFloor = true;
+            try
+            {
+                this.floorValue?.Dispose();
+                this.floorValue = null;
+            }
+            finally
+            {
+                this.settingFloor = false;
+            }
         }
 
         /// <summary>The width of <paramref name="value"/> as the presenter would lay it out.</summary>

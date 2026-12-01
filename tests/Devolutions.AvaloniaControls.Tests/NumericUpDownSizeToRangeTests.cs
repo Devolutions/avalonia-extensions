@@ -228,6 +228,42 @@ public class NumericUpDownSizeToRangeTests
     }
 
     [AvaloniaTheory]
+    [MemberData(nameof(ThemesAndPresenterPriorities))]
+    public void Follows_the_text_presenter_MinWidth_changing_while_on(string theme, BindingPriority priority)
+    {
+        var nud = new NumericUpDown { Maximum = 9, Value = 1 };
+        var window = Show(theme, nud);
+        try
+        {
+            var presenter = Presenter(nud);
+            presenter.SetValue(Layoutable.MinWidthProperty, 100d, priority);
+            NumericUpDownBehavior.SetSizeToRange(nud, true);
+            window.UpdateLayout();
+            Assert.Equal(100, presenter.MinWidth);
+
+            // Raised above the range's floor: the larger value wins.
+            presenter.SetValue(Layoutable.MinWidthProperty, 150d, priority);
+            window.UpdateLayout();
+            Assert.Equal(150, presenter.MinWidth);
+
+            // Lowered below it: the range's floor takes over again.
+            presenter.SetValue(Layoutable.MinWidthProperty, 0d, priority);
+            window.UpdateLayout();
+            double nine = TextWidth(presenter, "9");
+            Assert.True(presenter.MinWidth + 0.01 >= nine && presenter.MinWidth < 100,
+                $"With the presenter's own MinWidth at 0, the floor should fit \"9\" ({nine:F2}), MinWidth is {presenter.MinWidth}.");
+
+            NumericUpDownBehavior.SetSizeToRange(nud, false);
+            window.UpdateLayout();
+            Assert.Equal(0, presenter.MinWidth);
+        }
+        finally
+        {
+            Close(window);
+        }
+    }
+
+    [AvaloniaTheory]
     [MemberData(nameof(Themes))]
     public void NumericOnly_still_filters_typed_text(string theme)
     {

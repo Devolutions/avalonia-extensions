@@ -32,27 +32,23 @@ internal sealed class MultiComboBoxItemAutomationPeer : ContentControlAutomation
 
     private MultiComboBox? Field => this.owner.FindLogicalAncestorOfType<MultiComboBox>();
 
+    // A row stands for its DataContext in the field's selection, as when the user checks it.
     public void Select()
     {
         this.EnsureEnabled();
-        MultiComboBox? field = this.Field;
-        field?.DeselectAll();
-        this.owner.IsSelected = true;
-        field?.OnSelectionChangedThroughAutomation();
+        this.Field?.SelectOnlyFromAutomation(this.owner.DataContext);
     }
 
     public void AddToSelection()
     {
         this.EnsureEnabled();
-        this.owner.IsSelected = true;
-        this.Field?.OnSelectionChangedThroughAutomation();
+        this.Field?.SetSelectedFromAutomation(this.owner.DataContext, true);
     }
 
     public void RemoveFromSelection()
     {
         this.EnsureEnabled();
-        this.owner.IsSelected = false;
-        this.Field?.OnSelectionChangedThroughAutomation();
+        this.Field?.SetSelectedFromAutomation(this.owner.DataContext, false);
     }
 
     protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.ListItem;

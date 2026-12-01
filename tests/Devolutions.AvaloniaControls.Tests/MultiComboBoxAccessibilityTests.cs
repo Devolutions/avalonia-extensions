@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
 using Avalonia.Automation.Provider;
+using Avalonia.Collections;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
@@ -764,6 +765,44 @@ public class MultiComboBoxAccessibilityTests
             AutomationPeer combo = ControlAutomationPeer.CreatePeerForElement(box);
             Assert.Equal("Error, Warning, Info, Debug", Assert.IsAssignableFrom<IValueProvider>(combo).Value);
             Assert.Equal(Levels, Assert.IsAssignableFrom<ISelectionProvider>(combo).GetSelection().Select(static item => item.GetName()));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("MacClassic")]
+    [InlineData("DevExpress")]
+    [InlineData("Linux")]
+    [InlineData("WinUI")]
+    public void SelectingOneItemNeverEmptiesTheSelectionOnTheWay(string themeName)
+    {
+        (Window window, MultiComboBox box) = Create(themeName);
+
+        try
+        {
+            List<string> changes = [];
+            ((AvaloniaList<object>)box.SelectedItems!).CollectionChanged += (_, e) =>
+                changes.Add($"{e.Action} {string.Join(",", (e.OldItems ?? e.NewItems)?.Cast<object>() ?? [])}");
+
+            // Closed: the field's own selection peers.
+            AutomationPeer combo = ControlAutomationPeer.CreatePeerForElement(box);
+            Assert.IsAssignableFrom<ISelectionItemProvider>(Assert.IsAssignableFrom<ISelectionProvider>(combo).GetSelection()[1]).Select();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(["Warning"], box.SelectedItems.Cast<string>());
+            Assert.Equal(["Remove Error"], changes);
+
+            // Open: the drop-down rows.
+            changes.Clear();
+            Open(box);
+            AutomationPeer info = ControlAutomationPeer.CreatePeerForElement(DropDown(box).OfType<MultiComboBoxItem>().Single(static item => Equals(item.DataContext, "Info")));
+            Assert.IsAssignableFrom<ISelectionItemProvider>(info).Select();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(["Info"], box.SelectedItems.Cast<string>());
+            Assert.Equal(["Remove Warning", "Add Info"], changes);
+            Assert.True(Assert.IsAssignableFrom<ISelectionItemProvider>(info).IsSelected);
         }
         finally
         {

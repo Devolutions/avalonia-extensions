@@ -784,31 +784,16 @@ public partial class MultiComboBox : SelectingItemsControl
     {
         if (this.SelectedItems is null || items.Count == 0) return;
 
-        this.updateInternal = true;
-
-        foreach (object item in items)
+        this.ChangeSelection(items, selected =>
         {
-            this.GetMultiComboBoxItemContainer(item)?.BeginUpdate();
-        }
-
-        foreach (object item in items)
-        {
-            if (!this.SelectedItems.Contains(item))
+            foreach (object item in items)
             {
-                this.SelectedItems.Add(item);
+                if (!selected.Contains(item))
+                {
+                    selected.Add(item);
+                }
             }
-        }
-
-        foreach (object item in items)
-        {
-            this.GetMultiComboBoxItemContainer(item)?.EndUpdate();
-        }
-
-        this.updateInternal = false;
-
-        this.SyncDisplaySelectedItems();
-        this.ApplyCurrentSelectionState();
-        this.AnnounceUnobservedSelectionChange();
+        });
     }
 
     /// <summary>
@@ -819,22 +804,68 @@ public partial class MultiComboBox : SelectingItemsControl
     {
         if (this.SelectedItems is null || items.Count == 0) return;
 
+        this.ChangeSelection(items, selected =>
+        {
+            foreach (object item in items)
+            {
+                while (selected.Contains(item))
+                {
+                    selected.Remove(item);
+                }
+            }
+        });
+    }
+
+    // Makes the item the only one selected without passing through an empty selection; an item already selected stays.
+    internal void SelectOnlyFromAutomation(object? item)
+    {
+        if (this.SelectedItems is null) return;
+
+        object?[] others = [.. this.SelectedItems.Cast<object?>().Where(selected => !Equals(selected, item))];
+        this.ChangeSelection([.. others, item], selected =>
+        {
+            foreach (object? other in others)
+            {
+                selected.Remove(other);
+            }
+
+            if (!selected.Contains(item))
+            {
+                selected.Add(item);
+            }
+        });
+    }
+
+    internal void SetSelectedFromAutomation(object? item, bool isSelected)
+    {
+        if (this.SelectedItems is null || this.SelectedItems.Contains(item) == isSelected) return;
+
+        this.ChangeSelection([item], selected =>
+        {
+            if (isSelected)
+            {
+                selected.Add(item);
+            }
+            else
+            {
+                selected.Remove(item);
+            }
+        });
+    }
+
+    // Batched under updateInternal so each collection notification doesn't refresh the drop-down; it refreshes once after.
+    private void ChangeSelection(IReadOnlyList<object?> touchedItems, Action<IList> change)
+    {
         this.updateInternal = true;
 
-        foreach (object item in items)
+        foreach (object? item in touchedItems)
         {
             this.GetMultiComboBoxItemContainer(item)?.BeginUpdate();
         }
 
-        foreach (object item in items)
-        {
-            while (this.SelectedItems.Contains(item))
-            {
-                this.SelectedItems.Remove(item);
-            }
-        }
+        change(this.SelectedItems!);
 
-        foreach (object item in items)
+        foreach (object? item in touchedItems)
         {
             this.GetMultiComboBoxItemContainer(item)?.EndUpdate();
         }

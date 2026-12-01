@@ -160,26 +160,19 @@ internal sealed class MultiComboBoxAutomationPeer : ControlAutomationPeer, IExpa
         public void Select()
         {
             combo.EnsureEnabled();
-            combo.owner.DeselectAll();
-            combo.owner.SelectedItems?.Add(item);
-            combo.owner.OnSelectionChangedThroughAutomation();
+            combo.owner.SelectOnlyFromAutomation(item);
         }
 
         public void AddToSelection()
         {
             combo.EnsureEnabled();
-            if (!this.IsSelected)
-            {
-                combo.owner.SelectedItems?.Add(item);
-                combo.owner.OnSelectionChangedThroughAutomation();
-            }
+            combo.owner.SetSelectedFromAutomation(item, true);
         }
 
         public void RemoveFromSelection()
         {
             combo.EnsureEnabled();
-            combo.owner.SelectedItems?.Remove(item);
-            combo.owner.OnSelectionChangedThroughAutomation();
+            combo.owner.SetSelectedFromAutomation(item, false);
         }
 
         protected override string? GetAcceleratorKeyCore() => null;

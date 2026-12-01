@@ -135,6 +135,62 @@ public class MultiComboBoxAccessibilityTests
     [InlineData("DevExpress")]
     [InlineData("Linux")]
     [InlineData("WinUI")]
+    public void TheFieldsRemoveItemTextNamesEveryRemoveButton(string themeName)
+    {
+        (Window window, MultiComboBox box) = Create(themeName, static box =>
+        {
+            box.RemoveItemText = "Supprimer {0}";
+            box.Styles.Add(new Style(static x => x.OfType<ClosableTag>())
+            {
+                Setters = { new Setter(ClosableTag.RemoveTextProperty, "Retirer {0}") },
+            });
+        });
+
+        try
+        {
+            IReadOnlyList<AutomationPeer> chips = ControlChildren(ControlAutomationPeer.CreatePeerForElement(box));
+            Assert.Equal("Supprimer Error", ControlChildren(chips[0])[0].GetName());
+            Assert.Equal("Supprimer Warning", ControlChildren(chips[1])[0].GetName());
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("MacClassic")]
+    [InlineData("DevExpress")]
+    [InlineData("Linux")]
+    [InlineData("WinUI")]
+    public void ChangingRemoveItemTextRenamesTheShownRemoveButtons(string themeName)
+    {
+        (Window window, MultiComboBox box) = Create(themeName);
+
+        try
+        {
+            AutomationPeer chip = ControlChildren(ControlAutomationPeer.CreatePeerForElement(box))[0];
+            Assert.Equal("Remove Error", ControlChildren(chip)[0].GetName());
+
+            box.RemoveItemText = "Supprimer {0}";
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Supprimer Error", ControlChildren(chip)[0].GetName());
+
+            box.RemoveItemText = null;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Remove Error", ControlChildren(chip)[0].GetName());
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("MacClassic")]
+    [InlineData("DevExpress")]
+    [InlineData("Linux")]
+    [InlineData("WinUI")]
     public void ChipsOfItemControlsAreNamedByTheItem(string themeName)
     {
         (Window window, MultiComboBox box) = Create(themeName, static box =>

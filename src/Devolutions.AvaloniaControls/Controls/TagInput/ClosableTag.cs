@@ -62,7 +62,11 @@ public class ClosableTag : ContentControl
         set => SetValue(CommandProperty, value);
     }
 
-    /// <summary>The close button's accessible name; {0} is the tag's text.</summary>
+    /// <summary>
+    /// Format string for the accessible name of the close button, as announced by screen readers. <c>{0}</c> is replaced
+    /// by the tag's text. Default: <c>"Remove {0}"</c> gives "Remove Error". Set it to translate that name; translations
+    /// should keep <c>{0}</c>. A malformed format (e.g. an unclosed brace) falls back to the default.
+    /// </summary>
     public string RemoveText
     {
         get => GetValue(RemoveTextProperty);

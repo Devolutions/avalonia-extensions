@@ -8,6 +8,7 @@ using System.Collections.Specialized;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
@@ -63,6 +64,9 @@ public partial class MultiComboBox : SelectingItemsControl
 
     public static readonly StyledProperty<string> NoResultsTextProperty =
         AvaloniaProperty.Register<MultiComboBox, string>(nameof(NoResultsText), "No results found");
+
+    public static readonly StyledProperty<string?> RemoveItemTextProperty =
+        AvaloniaProperty.Register<MultiComboBox, string?>(nameof(RemoveItemText));
 
     public static readonly StyledProperty<string?> FilterValueProperty =
         AvaloniaProperty.Register<MultiComboBox, string?>(nameof(FilterValue), defaultBindingMode: BindingMode.TwoWay, inherits: true);
@@ -187,6 +191,8 @@ public partial class MultiComboBox : SelectingItemsControl
 
     private readonly AvaloniaList<object?> displaySelectedItems = [];
 
+    private readonly ConditionalWeakTable<ClosableTag, IDisposable> chipsWithRemoveItemText = new();
+
     private TextBox? filterTextbox;
 
     private ContentPresenter? itemsListPresenter;
@@ -222,6 +228,7 @@ public partial class MultiComboBox : SelectingItemsControl
         GroupOrderSelectorProperty.Changed.AddClassHandler<MultiComboBox>((x, _) => x.ApplyFilter(null));
         GroupOrderBindingProperty.Changed.AddClassHandler<MultiComboBox>((x, _) => x.ApplyFilter(null));
         EmptyGroupNameProperty.Changed.AddClassHandler<MultiComboBox>((x, _) => x.ApplyFilter(null));
+        RemoveItemTextProperty.Changed.AddClassHandler<MultiComboBox>(static (box, _) => box.OnRemoveItemTextChanged());
     }
 
     public MultiComboBox()
@@ -302,6 +309,18 @@ public partial class MultiComboBox : SelectingItemsControl
     {
         get => this.GetValue(NoResultsTextProperty);
         set => this.SetValue(NoResultsTextProperty, value);
+    }
+
+    /// <summary>
+    /// Format string for the accessible name of each selected-item chip's remove button, as announced by screen readers.
+    /// <c>{0}</c> is replaced by the chip's text. When <c>null</c>, chips use <see cref="ClosableTag.RemoveText"/>, whose
+    /// default <c>"Remove {0}"</c> gives "Remove Error". Set it to translate that name; translations should keep <c>{0}</c>.
+    /// A malformed format (e.g. an unclosed brace) falls back to the default.
+    /// </summary>
+    public string? RemoveItemText
+    {
+        get => this.GetValue(RemoveItemTextProperty);
+        set => this.SetValue(RemoveItemTextProperty, value);
     }
 
     public string? FilterValue
@@ -631,6 +650,44 @@ public partial class MultiComboBox : SelectingItemsControl
         }
     }
 
+    private void OnChipPrepared(object? sender, ContainerPreparedEventArgs e)
+    {
+        if (e.Container is ClosableTag chip)
+        {
+            this.BindRemoveItemText(chip);
+        }
+    }
+
+    // Bound only while set, so a null RemoveItemText leaves the chip's own text, styles included.
+    private void OnRemoveItemTextChanged()
+    {
+        if (this.RemoveItemText is null)
+        {
+            foreach (KeyValuePair<ClosableTag, IDisposable> binding in this.chipsWithRemoveItemText)
+            {
+                binding.Value.Dispose();
+            }
+
+            this.chipsWithRemoveItemText.Clear();
+            return;
+        }
+
+        foreach (ClosableTag chip in this.selectedItemsList?.GetRealizedContainers().OfType<ClosableTag>() ?? [])
+        {
+            this.BindRemoveItemText(chip);
+        }
+    }
+
+    // Once per chip, as chips are recycled. Template priority: the field's text beats a ClosableTag style, and a value
+    // set on the chip itself still wins.
+    private void BindRemoveItemText(ClosableTag chip)
+    {
+        if (this.RemoveItemText is not null && !this.chipsWithRemoveItemText.TryGetValue(chip, out _))
+        {
+            this.chipsWithRemoveItemText.Add(chip, chip.Bind(ClosableTag.RemoveTextProperty, this.GetObservable(RemoveItemTextProperty)!, BindingPriority.Template));
+        }
+    }
+
     protected override AutomationPeer OnCreateAutomationPeer() => this.automationPeer = new MultiComboBoxAutomationPeer(this);
 
     public void Remove(object? o)
@@ -897,8 +954,14 @@ public partial class MultiComboBox : SelectingItemsControl
         this.itemsListPresenter.Content = this.innerList;
 
 
+        if (this.selectedItemsList is not null)
+        {
+            this.selectedItemsList.ContainerPrepared -= this.OnChipPrepared;
+        }
+
         this.selectedItemsList = e.NameScope.Get<ItemsControl>("PART_SelectedItemsList");
         this.selectedItemsList.ItemsSource = this.displaySelectedItems;
+        this.selectedItemsList.ContainerPrepared += this.OnChipPrepared;
         AutomationProperties.SetAccessibilityView(this.selectedItemsList, AccessibilityView.Raw);
 
         this.selectionScrollViewer = e.NameScope.Find<ScrollViewer>("PART_SelectionScrollViewer");

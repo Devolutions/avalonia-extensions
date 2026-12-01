@@ -785,7 +785,10 @@ public class MultiComboBoxAccessibilityTests
         {
             List<string> changes = [];
             ((AvaloniaList<object>)box.SelectedItems!).CollectionChanged += (_, e) =>
+            {
                 changes.Add($"{e.Action} {string.Join(",", (e.OldItems ?? e.NewItems)?.Cast<object>() ?? [])}");
+                Assert.NotEmpty(box.SelectedItems);
+            };
 
             // Closed: the field's own selection peers.
             AutomationPeer combo = ControlAutomationPeer.CreatePeerForElement(box);
@@ -801,7 +804,7 @@ public class MultiComboBoxAccessibilityTests
             Assert.IsAssignableFrom<ISelectionItemProvider>(info).Select();
             Dispatcher.UIThread.RunJobs();
             Assert.Equal(["Info"], box.SelectedItems.Cast<string>());
-            Assert.Equal(["Remove Warning", "Add Info"], changes);
+            Assert.Equal(["Add Info", "Remove Warning"], changes);
             Assert.True(Assert.IsAssignableFrom<ISelectionItemProvider>(info).IsSelected);
         }
         finally

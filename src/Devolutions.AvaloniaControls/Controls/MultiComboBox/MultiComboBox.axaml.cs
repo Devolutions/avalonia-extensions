@@ -824,14 +824,14 @@ public partial class MultiComboBox : SelectingItemsControl
         object?[] others = [.. this.SelectedItems.Cast<object?>().Where(selected => !Equals(selected, item))];
         this.ChangeSelection([.. others, item], selected =>
         {
-            foreach (object? other in others)
-            {
-                selected.Remove(other);
-            }
-
             if (!selected.Contains(item))
             {
                 selected.Add(item);
+            }
+
+            foreach (object? other in others)
+            {
+                selected.Remove(other);
             }
         });
     }

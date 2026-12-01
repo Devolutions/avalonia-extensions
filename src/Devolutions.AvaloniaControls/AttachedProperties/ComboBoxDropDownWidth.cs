@@ -221,18 +221,21 @@ public static class ComboBoxDropDownWidth
                 this.measuredWidth = this.MeasureWidestItem();
             }
 
+            // MinWidth leaves out the panel's margins; its desired size and the width it is offered include them.
+            Thickness margin = virtualizingPanel.Margin;
+
             // A panel waiting to be measured still reports its size from before (such as the last time it was open).
             if (sampleOpenWidth && virtualizingPanel.IsMeasureValid)
             {
                 // The panel's desired width includes its MinWidth, so it only grows while the drop-down is open:
                 // a long item past the limit widens it, and it does not narrow again when that item scrolls away.
-                Thickness margin = virtualizingPanel.Margin;
                 this.widestWhileOpen = Math.Max(this.widestWhileOpen, virtualizingPanel.DesiredSize.Width - margin.Left - margin.Right);
             }
 
             // The width the panel is offered: what is left once the drop-down's own limits (such as
             // EditableComboBox's MaxDropDownWidth) and chrome are taken off. Wider would be cut off.
-            double available = LayoutInformation.GetPreviousMeasureConstraint(virtualizingPanel)?.Width ?? double.PositiveInfinity;
+            double offered = LayoutInformation.GetPreviousMeasureConstraint(virtualizingPanel)?.Width ?? double.PositiveInfinity;
+            double available = Math.Max(0, offered - margin.Left - margin.Right);
             double width = Math.Min(Math.Max(this.measuredWidth, this.widestWhileOpen), available);
 
             // Never under the panel's own MinWidth (local, styled or bound), which stays underneath untouched.
@@ -275,15 +278,19 @@ public static class ComboBoxDropDownWidth
                 {
                     object? item = items[index];
 
-                    // An item that is itself a control and is on screen sits in one of the panel's rows, which the
-                    // panel already counts: it cannot be shown in a second row.
-                    if (item is Visual { IsVisible: true } shown && shown.GetVisualParent() is not null) continue;
+                    // An item that is itself a control and is on screen sits in one of the panel's rows: it cannot be
+                    // shown in a second row, so that row is measured where it is.
+                    if (item is Visual { IsVisible: true } shown && shown.GetVisualParent() is not null)
+                    {
+                        if (this.list.ContainerFromItem(item) is { } onScreen) widest = Math.Max(widest, MeasureUnbounded(onScreen));
+                        continue;
+                    }
 
                     if (!generator.NeedsContainer(item, index, out object? recycleKey))
                     {
                         // An item that is its own container (a ComboBoxItem declared in XAML) is measured as it is,
                         // off screen, under the list it already belongs to.
-                        if (item is Layoutable ownContainer) widest = Math.Max(widest, MeasureOwnContainer(ownContainer));
+                        if (item is Control ownContainer) widest = Math.Max(widest, this.MeasureOwnContainer(ownContainer));
                         continue;
                     }
 
@@ -347,12 +354,22 @@ public static class ComboBoxDropDownWidth
             ((ISetLogicalParent)row).SetParent(null);
         }
 
-        private static double MeasureOwnContainer(Layoutable container)
+        private double MeasureOwnContainer(Control container)
         {
             // Once shown and scrolled away, the panel keeps such a container, hidden, until it shows it again. It is
             // shown for as long as it is measured, and hidden again the way the panel hides it.
             bool hiddenByPanel = !container.IsVisible && container.GetVisualParent() is not null;
             if (hiddenByPanel) container.SetCurrentValue(Visual.IsVisibleProperty, true);
+
+            // One never shown has not been given the list's ItemContainerTheme yet: the list gives it the first time
+            // it shows it, unless it has a theme of its own. It wears it for as long as it is measured.
+            IDisposable? itemContainerTheme = null;
+            if (!container.IsSet(StyledElement.ThemeProperty) &&
+                this.list.ItemContainerTheme is { } theme &&
+                theme.TargetType?.IsAssignableFrom(container.StyleKey) == true)
+            {
+                itemContainerTheme = container.SetValue(StyledElement.ThemeProperty, theme, BindingPriority.Animation);
+            }
 
             try
             {
@@ -360,6 +377,7 @@ public static class ComboBoxDropDownWidth
             }
             finally
             {
+                itemContainerTheme?.Dispose();
                 if (hiddenByPanel) container.SetCurrentValue(Visual.IsVisibleProperty, false);
             }
         }

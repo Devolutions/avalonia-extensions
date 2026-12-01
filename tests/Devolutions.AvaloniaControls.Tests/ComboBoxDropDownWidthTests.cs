@@ -460,6 +460,118 @@ public class ComboBoxDropDownWidthTests
         }
     }
 
+    [AvaloniaFact]
+    public void Inline_ComboBoxItems_never_shown_are_measured_with_the_ItemContainerTheme()
+    {
+        // The same items three times: two lists to find the widest item without and with the theme, and one that
+        // measures it before it is ever shown.
+        ComboBox CreateCombo()
+        {
+            var combo = new ComboBox { MinWidth = 200, HorizontalAlignment = HorizontalAlignment.Left };
+            foreach (string name in LongLastItem(200, 40))
+            {
+                combo.Items.Add(new ComboBoxItem { Content = name });
+            }
+
+            return combo;
+        }
+
+        ComboBox withoutTheme = CreateCombo();
+        ComboBox reference = CreateCombo();
+        ComboBox combo = CreateCombo();
+        ComboBoxDropDownWidth.SetFitWidestItem(combo, true);
+
+        Window window = ShowWindow(DemoTheme.DevExpress, new StackPanel { Children = { withoutTheme, reference, combo } });
+        try
+        {
+            // A larger font, which the list only gives an item when it first shows it.
+            Assert.True(combo.TryFindResource(typeof(ComboBoxItem), combo.ActualThemeVariant, out object? baseTheme));
+            var itemContainerTheme = new ControlTheme(typeof(ComboBoxItem))
+            {
+                BasedOn = Assert.IsType<ControlTheme>(baseTheme),
+                Setters = { new Setter(TemplatedControl.FontSizeProperty, 30.0) },
+            };
+            reference.ItemContainerTheme = itemContainerTheme;
+            combo.ItemContainerTheme = itemContainerTheme;
+
+            double widestWithoutTheme = WidestWithPropertyOff(withoutTheme);
+            double widest = WidestWithPropertyOff(reference);
+            Assert.True(widest > widestWithoutTheme + ClearlyWider,
+                $"The theme's font should widen the long item ({widestWithoutTheme} -> {widest}).");
+            SetDropDownOpen(combo, true);
+            Assert.Equal(widest, DropDownWidth(combo), Tolerance);
+            Assert.Equal(widest, ScrollAndMeasure(combo, 1.0), Tolerance);
+        }
+        finally
+        {
+            CloseWindow(window);
+        }
+    }
+
+    [AvaloniaFact]
+    public void A_long_item_on_screen_on_the_first_open_is_kept_on_the_next_open()
+    {
+        // The longest item first, so it is on screen when the items are measured.
+        var combo = new ComboBox { MinWidth = 200, HorizontalAlignment = HorizontalAlignment.Left };
+        foreach (string name in LongLastItem(200, 40).Reverse())
+        {
+            combo.Items.Add(new ComboBoxItem { Content = name });
+        }
+
+        ComboBoxDropDownWidth.SetFitWidestItem(combo, true);
+
+        Window window = ShowWindow(DemoTheme.DevExpress, combo);
+        try
+        {
+            SetDropDownOpen(combo, true);
+            double atFirstOpen = DropDownWidth(combo);
+            Assert.True(atFirstOpen > 200 + ClearlyWider, $"The drop-down should open as wide as the long first item, not {atFirstOpen}.");
+            ScrollAndMeasure(combo, 1.0);
+            SetDropDownOpen(combo, false);
+
+            // A short item at the bottom: the drop-down opens on it, far from the long item.
+            combo.SelectedIndex = combo.ItemCount - 1;
+            SetDropDownOpen(combo, true);
+            Assert.False(combo.ContainerFromIndex(0) is { IsVisible: true }, "The long first item should be off screen.");
+            Assert.Equal(atFirstOpen, DropDownWidth(combo), Tolerance);
+            Assert.Equal(atFirstOpen, ScrollAndMeasure(combo, 1.0), Tolerance);
+        }
+        finally
+        {
+            CloseWindow(window);
+        }
+    }
+
+    [AvaloniaFact]
+    public void The_drop_down_width_limit_leaves_room_for_the_items_panel_margins()
+    {
+        var combo = new EditableComboBox
+        {
+            MinWidth = 200,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            AllowCustomValue = false,
+            MaxDropDownWidth = 300,
+            ItemsSource = SampleApp.Models.LongItemsSample.Names,
+        };
+        ComboBoxDropDownWidth.SetFitWidestItem(combo, true);
+
+        Window window = ShowWindow(DemoTheme.DevExpress, combo);
+        try
+        {
+            combo.DropDownItemsControl.ItemsPanel = new FuncTemplate<Panel?>(() => new VirtualizingStackPanel { Margin = new Thickness(20, 0, 40, 0) });
+            SetDropDownOpen(combo, true);
+            foreach (double position in new[] { 0, 1.0, 0 })
+            {
+                ScrollAndMeasure(combo, position);
+                AssertWithinMaxDropDownWidth(combo);
+            }
+        }
+        finally
+        {
+            CloseWindow(window);
+        }
+    }
+
     /// <summary>
     ///   The drop-down stops at the EditableComboBox's MaxDropDownWidth, and its items stay inside the visible part
     ///   of the list rather than running under its right edge.
@@ -469,9 +581,11 @@ public class ComboBoxDropDownWidthTests
         double maxDropDownWidth = combo.MaxDropDownWidth;
         Panel panel = DropDownPanel(combo);
 
+        // The panel's right margin included: it is part of the room the list gives the panel.
         ItemsPresenter presenter = Assert.IsType<ItemsPresenter>(panel.GetVisualParent());
-        Assert.True(panel.Bounds.Width <= presenter.Bounds.Width + Tolerance,
-            $"Items panel {panel.Bounds.Width} is wider than the list's items presenter {presenter.Bounds.Width}.");
+        double panelRight = panel.Bounds.Right + panel.Margin.Right;
+        Assert.True(panelRight <= presenter.Bounds.Width + Tolerance,
+            $"Items panel ends at {panelRight}, past the list's items presenter {presenter.Bounds.Width}.");
 
         Layoutable[] capped = panel.GetVisualAncestors().OfType<Layoutable>().Where(a => a.MaxWidth.Equals(maxDropDownWidth)).ToArray();
         Assert.NotEmpty(capped);

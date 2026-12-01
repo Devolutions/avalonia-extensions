@@ -8,6 +8,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reactive.Disposables;
 using Avalonia;
 using Avalonia.Automation;
+using Avalonia.Automation.Peers;
 using Avalonia.Collections;
 using Avalonia.Controls;
 using Avalonia.Controls.Metadata;
@@ -579,6 +580,8 @@ public partial class EditableComboBox : SelectingItemsControl, IInputElement
         this.innerTextBox.Bind(AutomationProperties.NameProperty, this.GetObservable(AutomationProperties.NameProperty), BindingPriority.Style);
         this.innerTextBox.Bind(AutomationProperties.LabeledByProperty, this.GetObservable(AutomationProperties.LabeledByProperty), BindingPriority.Style);
     }
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new EditableComboBoxContainerAutomationPeer(this);
 
     protected override void OnGotFocus(FocusChangedEventArgs e)
     {

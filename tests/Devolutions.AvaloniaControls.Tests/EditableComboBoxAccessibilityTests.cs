@@ -90,6 +90,8 @@ public class EditableComboBoxAccessibilityTests
             windows.Add(neither);
 
             Assert.Equal("Folder", ComboPeer(withId).GetAutomationId());
+            Assert.Null(ControlAutomationPeer.CreatePeerForElement(withId).GetAutomationId());
+            Assert.Null(ControlAutomationPeer.CreatePeerForElement(withName).GetAutomationId());
             Assert.Equal("FolderPicker", ComboPeer(withName).GetAutomationId());
             Assert.Equal("PART_InnerComboBox", ComboPeer(withNeither).GetAutomationId());
 

@@ -14,7 +14,7 @@ using System.Diagnostics.CodeAnalysis;
 /// </summary>
 [RequiresUnreferencedCode("BindingEvaluator require preserved types")]
 [RequiresDynamicCode("BindingEvaluator requires preserved types")]
-public class GroupedTileListBoxAutomationPeer : ControlAutomationPeer, ISelectionProvider, IScrollProvider
+internal sealed class GroupedTileListBoxAutomationPeer : ControlAutomationPeer, ISelectionProvider, IScrollProvider
 {
     public GroupedTileListBoxAutomationPeer(GroupedTileListBox owner)
         : base(owner)
@@ -61,7 +61,7 @@ public class GroupedTileListBoxAutomationPeer : ControlAutomationPeer, ISelectio
 /// <summary>Exposes a <see cref="GroupedTileListBoxItem"/> to UI Automation as a selectable ListItem.</summary>
 [RequiresUnreferencedCode("BindingEvaluator require preserved types")]
 [RequiresDynamicCode("BindingEvaluator requires preserved types")]
-public class GroupedTileListBoxItemAutomationPeer : ContentControlAutomationPeer, ISelectionItemProvider
+internal sealed class GroupedTileListBoxItemAutomationPeer : ContentControlAutomationPeer, ISelectionItemProvider
 {
     public GroupedTileListBoxItemAutomationPeer(GroupedTileListBoxItem owner)
         : base(owner)

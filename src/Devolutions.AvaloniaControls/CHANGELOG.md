@@ -14,6 +14,9 @@ Please see commits if you're curious. However we will do our best to call out ke
   > the control view and reports no AutomationId. Tests that located the field by its id and relied on the old
   > element need updating.
 
+- **BREAKING:** `GroupedTileListBoxAutomationPeer` and `GroupedTileListBoxItemAutomationPeer` are now internal, like the
+  library's other automation peers. The controls' accessibility is unchanged.
+
 ## v2026.6.23
 
 > **BREAKING:** This release line requires Avalonia 12. `2026.6.16` is the last stable release compatible with Avalonia 11.

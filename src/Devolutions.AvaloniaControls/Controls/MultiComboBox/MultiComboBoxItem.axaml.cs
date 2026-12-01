@@ -98,6 +98,8 @@ public class MultiComboBoxItem : ContentControl
                 this.parent?.SelectedItems?.Remove(this.DataContext);
             }
         }
+
+        this.parent?.AnnounceUnobservedSelectionChange();
     }
 
     protected override void OnAttachedToLogicalTree(LogicalTreeAttachmentEventArgs e)

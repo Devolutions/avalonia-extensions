@@ -52,6 +52,8 @@ public class ClosableTag : ContentControl
 
     private string? shownName;
 
+    private bool hasShownName;
+
     internal Button? CloseButton => closeButton;
 
     public ICommand? Command
@@ -80,7 +82,7 @@ public class ClosableTag : ContentControl
     {
         base.OnPropertyChanged(change);
         if (change.Property == ContentProperty || change.Property == DataContextProperty || change.Property == RemoveTextProperty
-            || change.Property == AutomationProperties.NameProperty)
+            || change.Property == AutomationProperties.NameProperty || change.Property == AutomationProperties.LabeledByProperty)
         {
             NameCloseButtonAfterLayout();
         }
@@ -119,13 +121,14 @@ public class ClosableTag : ContentControl
             closeButton.SetValue(AutomationProperties.NameProperty, assignedRemoveName, BindingPriority.Style);
         }
 
-        if (shownName is not null && name != shownName)
+        if (hasShownName && name != shownName)
         {
             peer?.RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, shownName, name);
             this.FindAncestorOfType<MultiComboBox>()?.OnChipTextChanged();
         }
 
         shownName = name;
+        hasShownName = true;
 
         // A bound label can change without the content changing.
         foreach (TextBlock block in watchedText)
@@ -156,7 +159,7 @@ public class ClosableTag : ContentControl
 
     private void OnShownTextChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
     {
-        if (e.Property == TextBlock.TextProperty || e.Property == TextBlock.InlinesProperty)
+        if (e.Property == TextBlock.TextProperty || e.Property == TextBlock.InlinesProperty || e.Property == IsVisibleProperty)
         {
             NameCloseButtonAfterLayout();
         }

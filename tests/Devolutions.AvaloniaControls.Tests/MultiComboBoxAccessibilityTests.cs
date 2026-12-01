@@ -1055,11 +1055,187 @@ public class MultiComboBoxAccessibilityTests
         }
     }
 
+    [AvaloniaTheory]
+    [InlineData("MacClassic")]
+    [InlineData("DevExpress")]
+    [InlineData("Linux")]
+    [InlineData("WinUI")]
+    public void SelectAllAndDeselectAllAreAnnouncedWithAPlainList(string themeName)
+    {
+        List<object> selected = ["Error"];
+        (Window window, MultiComboBox box) = Create(themeName, box => box.SelectedItems = selected);
+
+        try
+        {
+            AutomationPeer combo = ControlAutomationPeer.CreatePeerForElement(box);
+            int selectionChanges = 0;
+            combo.PropertyChanged += (_, e) =>
+            {
+                if (e.Property == SelectionPatternIdentifiers.SelectionProperty)
+                {
+                    selectionChanges++;
+                }
+            };
+
+            box.SelectAll();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(1, selectionChanges);
+
+            box.DeselectAll();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(2, selectionChanges);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("MacClassic")]
+    [InlineData("DevExpress")]
+    [InlineData("Linux")]
+    [InlineData("WinUI")]
+    public void AChipsRemoveButtonFollowsALaterLabel(string themeName)
+    {
+        SetTheme(themeName);
+        TagInput input = new() { Tags = new Avalonia.Collections.AvaloniaList<string> { "urgent", "billing" } };
+        Window window = new() { Content = input, Width = 500, Height = 200 };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        try
+        {
+            ClosableTag tag = input.GetVisualDescendants().OfType<ClosableTag>().Last();
+            AutomationPeer chip = ControlAutomationPeer.CreatePeerForElement(tag);
+            Assert.Equal("Remove billing", Assert.Single(ControlChildren(chip)).GetName());
+
+            AutomationProperties.SetLabeledBy(tag, new TextBlock { Text = "Billing team" });
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Billing team", chip.GetName());
+            Assert.Equal("Remove Billing team", Assert.Single(ControlChildren(chip)).GetName());
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("MacClassic")]
+    [InlineData("DevExpress")]
+    [InlineData("Linux")]
+    [InlineData("WinUI")]
+    public void AChipWhoseLabelStartsEmptyAnnouncesItOnceFilled(string themeName)
+    {
+        RenamableLevel level = new() { Name = "" };
+        (Window window, MultiComboBox box) = Create(themeName, box =>
+        {
+            box.SelectedItems!.Clear();
+            box.ItemsSource = new[] { level };
+            box.ItemTemplate = new FuncDataTemplate<RenamableLevel>(static (_, _) => new TextBlock { [!TextBlock.TextProperty] = new Binding(nameof(RenamableLevel.Name)) });
+            box.SelectedItems.Add(level);
+        });
+
+        try
+        {
+            AutomationPeer combo = ControlAutomationPeer.CreatePeerForElement(box);
+            AutomationPeer chip = Assert.Single(ControlChildren(combo));
+            List<object?> names = [];
+            List<object?> values = [];
+            chip.PropertyChanged += (_, e) =>
+            {
+                if (e.Property == AutomationElementIdentifiers.NameProperty)
+                {
+                    names.Add(e.NewValue);
+                }
+            };
+            combo.PropertyChanged += (_, e) =>
+            {
+                if (e.Property == ValuePatternIdentifiers.ValueProperty)
+                {
+                    values.Add(e.NewValue);
+                }
+            };
+
+            level.Name = "Critical";
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(["Critical"], names);
+            Assert.Equal(["Critical"], values);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("MacClassic")]
+    [InlineData("DevExpress")]
+    [InlineData("Linux")]
+    [InlineData("WinUI")]
+    public void AChipFollowsALabelShownByVisibility(string themeName)
+    {
+        ToggledLevel level = new() { IsOpen = true };
+        (Window window, MultiComboBox box) = Create(themeName, box =>
+        {
+            box.SelectedItems!.Clear();
+            box.ItemsSource = new[] { level };
+            box.ItemTemplate = new FuncDataTemplate<ToggledLevel>(static (_, _) => new StackPanel
+            {
+                Children =
+                {
+                    new TextBlock { Text = "Open", [!Visual.IsVisibleProperty] = new Binding(nameof(ToggledLevel.IsOpen)) },
+                    new TextBlock { Text = "Closed", [!Visual.IsVisibleProperty] = new Binding(nameof(ToggledLevel.IsOpen)) { Converter = Avalonia.Data.Converters.BoolConverters.Not } },
+                },
+            });
+            box.SelectedItems.Add(level);
+        });
+
+        try
+        {
+            AutomationPeer chip = Assert.Single(ControlChildren(ControlAutomationPeer.CreatePeerForElement(box)));
+            Assert.Equal("Open", chip.GetName());
+            List<object?> names = [];
+            chip.PropertyChanged += (_, e) =>
+            {
+                if (e.Property == AutomationElementIdentifiers.NameProperty)
+                {
+                    names.Add(e.NewValue);
+                }
+            };
+
+            level.IsOpen = false;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(["Closed"], names);
+            Assert.Equal("Remove Closed", Assert.Single(ControlChildren(chip)).GetName());
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     private sealed record Level(string Name);
 
     private sealed class ShownLevel(string name)
     {
         public override string ToString() => name;
+    }
+
+    private sealed class ToggledLevel : System.ComponentModel.INotifyPropertyChanged
+    {
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+
+        public bool IsOpen
+        {
+            get;
+            set
+            {
+                field = value;
+                this.PropertyChanged?.Invoke(this, new(nameof(this.IsOpen)));
+            }
+        }
     }
 
     private sealed class RenamableLevel : System.ComponentModel.INotifyPropertyChanged

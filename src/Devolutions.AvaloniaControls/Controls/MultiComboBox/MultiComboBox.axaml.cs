@@ -601,6 +601,14 @@ public partial class MultiComboBox : SelectingItemsControl
         if (this.SelectedItems is not INotifyCollectionChanged)
         {
             this.DoOnSelectedItemsCollectionChanged();
+        }
+    }
+
+    // A SelectedItems that doesn't announce its changes leaves the automation peer to be told directly.
+    internal void AnnounceUnobservedSelectionChange()
+    {
+        if (this.SelectedItems is not INotifyCollectionChanged)
+        {
             this.automationPeer?.RefreshAfterLayout(selectionChanged: true);
         }
     }
@@ -668,6 +676,7 @@ public partial class MultiComboBox : SelectingItemsControl
         this.RaiseDirectPropertyChanged(IsAllSelectedProperty);
 
         this.updateInternal = false;
+        this.AnnounceUnobservedSelectionChange();
     }
 
     public void Clear() => this.DeselectAll();
@@ -724,6 +733,7 @@ public partial class MultiComboBox : SelectingItemsControl
 
         this.SyncDisplaySelectedItems();
         this.ApplyCurrentSelectionState();
+        this.AnnounceUnobservedSelectionChange();
     }
 
     /// <summary>
@@ -758,6 +768,7 @@ public partial class MultiComboBox : SelectingItemsControl
 
         this.SyncDisplaySelectedItems();
         this.ApplyCurrentSelectionState();
+        this.AnnounceUnobservedSelectionChange();
     }
 
     protected override void OnInitialized()
@@ -1076,6 +1087,7 @@ public partial class MultiComboBox : SelectingItemsControl
         // Trigger validation automatically when collection mutates
         // This works with any INotifyDataErrorInfo implementation
         this.TriggerCollectionValidation();
+        this.AnnounceUnobservedSelectionChange();
     }
     
     [UnconditionalSuppressMessage("Trimming", "IL2075",

@@ -32,8 +32,8 @@ using Controls;
 ///     an item are not tracked.
 ///   </para>
 ///   <para>
-///     The items panel's own MinWidth is kept: the drop-down is never narrower than it, and turning the property off
-///     takes back only the width it set.
+///     The items panel's own MinWidth and MaxWidth are kept: the drop-down is never narrower than the first or wider
+///     than the second, and turning the property off takes back only the width it set.
 ///   </para>
 ///   <para>
 ///     Items past the limit are not measured up front: the drop-down still widens when one of them scrolls into
@@ -239,6 +239,9 @@ public static class ComboBoxDropDownWidth
             double available = Math.Max(0, offered - margin.Left - margin.Right);
             double width = Math.Min(Math.Max(this.measuredWidth, this.widestWhileOpen), available);
 
+            // Never past the panel's own MaxWidth, which a MinWidth would otherwise win over.
+            width = Math.Min(width, virtualizingPanel.MaxWidth);
+
             // Never under the panel's own MinWidth (local, styled or bound), which stays underneath untouched.
             Optional<double> ownMinWidth = virtualizingPanel.GetBaseValue(Layoutable.MinWidthProperty);
             if (ownMinWidth.HasValue)
@@ -279,19 +282,19 @@ public static class ComboBoxDropDownWidth
                 {
                     object? item = items[index];
 
-                    // An item that is itself a control and is on screen sits in one of the panel's rows: it cannot be
-                    // shown in a second row, so that row is measured where it is.
-                    if (item is Visual { IsVisible: true } shown && shown.GetVisualParent() is not null)
-                    {
-                        if (this.list.ContainerFromItem(item) is { } onScreen) widest = Math.Max(widest, MeasureUnbounded(onScreen));
-                        continue;
-                    }
-
                     if (!generator.NeedsContainer(item, index, out object? recycleKey))
                     {
                         // An item that is its own container (a ComboBoxItem declared in XAML) is measured as it is,
                         // off screen, under the list it already belongs to.
                         if (item is Control ownContainer) widest = Math.Max(widest, this.MeasureOwnContainer(ownContainer));
+                        continue;
+                    }
+
+                    // An item that is itself a control and is on screen, even hidden, sits in one of the panel's rows:
+                    // it cannot be shown in a second row, so that row is measured where it is.
+                    if (item is Visual shown && shown.GetVisualParent() is not null)
+                    {
+                        if (this.list.ContainerFromItem(item) is { } onScreen) widest = Math.Max(widest, MeasureUnbounded(onScreen));
                         continue;
                     }
 

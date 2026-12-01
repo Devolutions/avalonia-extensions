@@ -435,6 +435,64 @@ public class ComboBoxDropDownWidthTests
     }
 
     [AvaloniaFact]
+    public void A_hidden_control_item_on_screen_is_left_in_its_row()
+    {
+        var combo = new ComboBox { MinWidth = 200, HorizontalAlignment = HorizontalAlignment.Left };
+        foreach (string name in LongLastItem(200, 40))
+        {
+            combo.Items.Add(new TextBlock { Text = name });
+        }
+
+        // Hidden by the app, and in the first row on screen when the items are measured.
+        var hidden = (TextBlock)combo.Items[0]!;
+        hidden.IsVisible = false;
+        ComboBoxDropDownWidth.SetFitWidestItem(combo, true);
+
+        Window window = ShowWindow(DemoTheme.DevExpress, combo);
+        try
+        {
+            SetDropDownOpen(combo, true);
+            double atTop = DropDownWidth(combo);
+            Assert.True(atTop > 200 + ClearlyWider, $"The drop-down should open as wide as the long last item, not {atTop}.");
+            Assert.Same(combo.ContainerFromIndex(0), hidden.FindAncestorOfType<ContentControl>());
+            Assert.Equal(atTop, ScrollAndMeasure(combo, 1.0), Tolerance);
+        }
+        finally
+        {
+            CloseWindow(window);
+        }
+    }
+
+    [AvaloniaFact]
+    public void The_items_panel_keeps_its_own_MaxWidth()
+    {
+        const double panelMaxWidth = 300;
+        var combo = new ComboBox
+        {
+            MinWidth = 200,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            ItemsSource = LongLastItem(200, 40),
+            ItemsPanel = new FuncTemplate<Panel?>(() => new VirtualizingStackPanel { MaxWidth = panelMaxWidth }),
+        };
+        ComboBoxDropDownWidth.SetFitWidestItem(combo, true);
+
+        Window window = ShowWindow(DemoTheme.DevExpress, combo);
+        try
+        {
+            SetDropDownOpen(combo, true);
+            foreach (double position in new[] { 0, 1.0, 0 })
+            {
+                double width = ScrollAndMeasure(combo, position);
+                Assert.True(width <= panelMaxWidth + Tolerance, $"The drop-down is {width} wide, past the panel's MaxWidth.");
+            }
+        }
+        finally
+        {
+            CloseWindow(window);
+        }
+    }
+
+    [AvaloniaFact]
     public void Containers_that_must_not_be_recycled_get_a_row_of_their_own()
     {
         var combo = new NonRecyclingComboBox

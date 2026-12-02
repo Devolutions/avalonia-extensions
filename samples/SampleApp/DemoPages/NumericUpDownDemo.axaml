@@ -64,5 +64,49 @@
         </NumericUpDown>
       </Grid>
     </Border>
+    <StackPanel Margin="20 0 20 20" Spacing="5" HorizontalAlignment="Left">
+      <TextBlock FontWeight="SemiBold">Size to range</TextBlock>
+      <TextBlock TextWrapping="Wrap" MaxWidth="500">
+        NumericUpDownBehavior.SizeToRange sizes each box to its widest value, so it doesn't change width as the value changes.
+      </TextBlock>
+      <Grid RowDefinitions="Auto, Auto, Auto, Auto"
+            ColumnDefinitions="Auto, Auto">
+        <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Center">Maximum 9:</TextBlock>
+        <TextBlock Grid.Row="1" Grid.Column="0" VerticalAlignment="Center">Maximum 999:</TextBlock>
+        <TextBlock Grid.Row="2" Grid.Column="0" VerticalAlignment="Center">Maximum 99999:</TextBlock>
+        <TextBlock Grid.Row="3" Grid.Column="0" VerticalAlignment="Center">Maximum 99999, off:</TextBlock>
+        <NumericUpDown Grid.Row="0" Grid.Column="1"
+                       HorizontalAlignment="Left"
+                       VerticalAlignment="Center"
+                       Margin="5 5 0 5"
+                       Minimum="0"
+                       Maximum="9"
+                       Value="1"
+                       NumericUpDownBehavior.SizeToRange="True" />
+        <NumericUpDown Grid.Row="1" Grid.Column="1"
+                       HorizontalAlignment="Left"
+                       VerticalAlignment="Center"
+                       Margin="5 5 0 5"
+                       Minimum="0"
+                       Maximum="999"
+                       Value="1"
+                       NumericUpDownBehavior.SizeToRange="True" />
+        <NumericUpDown Grid.Row="2" Grid.Column="1"
+                       HorizontalAlignment="Left"
+                       VerticalAlignment="Center"
+                       Margin="5 5 0 5"
+                       Minimum="0"
+                       Maximum="99999"
+                       Value="1"
+                       NumericUpDownBehavior.SizeToRange="True" />
+        <NumericUpDown Grid.Row="3" Grid.Column="1"
+                       HorizontalAlignment="Left"
+                       VerticalAlignment="Center"
+                       Margin="5 5 0 5"
+                       Minimum="0"
+                       Maximum="99999"
+                       Value="1" />
+      </Grid>
+    </StackPanel>
   </StackPanel>
 </UserControl>

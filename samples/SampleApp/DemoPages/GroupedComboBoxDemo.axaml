@@ -326,9 +326,10 @@
       <Border Margin="0" Padding="20" HorizontalAlignment="Left" Background="{DynamicResource LayoutBackgroundLowBrush}">
         <StackPanel Width="460" Spacing="8">
           <TextBlock FontWeight="Bold">Drop-down width with a few long items</TextBlock>
-          <TextBlock TextWrapping="Wrap">200 items, with a much longer one every 40 (040, 080, 120, 160, 200). Open the drop-down and scroll: it widens as the long items come into view and narrows again when they scroll away.</TextBlock>
+          <TextBlock TextWrapping="Wrap">200 items, with a much longer one every 40 (040, 080, 120, 160, 200). With ComboBoxDropDownWidth.FitWidestItem on, the drop-down opens as wide as its widest item and keeps that width while you scroll.</TextBlock>
           <GroupedComboBox ItemsSource="{Binding ManyItemsWithLongOnes}" GroupBinding="{Binding Category}"
-                           PlaceholderText="Scroll the list" MinWidth="200" HorizontalAlignment="Left">
+                           PlaceholderText="Scroll the list" MinWidth="200" HorizontalAlignment="Left"
+                           ComboBoxDropDownWidth.FitWidestItem="True">
             <GroupedComboBox.ItemTemplate>
               <DataTemplate DataType="vm:FoodItem">
                 <TextBlock Text="{Binding Name}" />

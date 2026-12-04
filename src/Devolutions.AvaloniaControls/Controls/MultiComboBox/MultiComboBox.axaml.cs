@@ -229,6 +229,10 @@ public partial class MultiComboBox : SelectingItemsControl
         GroupOrderBindingProperty.Changed.AddClassHandler<MultiComboBox>((x, _) => x.ApplyFilter(null));
         EmptyGroupNameProperty.Changed.AddClassHandler<MultiComboBox>((x, _) => x.ApplyFilter(null));
         RemoveItemTextProperty.Changed.AddClassHandler<MultiComboBox>(static (box, _) => box.OnRemoveItemTextChanged());
+
+        // A class handler, not a per-instance subscription to the shared Changed stream, which would keep every
+        // MultiComboBox alive and run this for any ComboBox's drop-down, as the property is ComboBox's.
+        IsDropDownOpenProperty.Changed.AddClassHandler<MultiComboBox, bool>(static (box, args) => box.OnDropDownOpenChanged(args.GetOldAndNewValue<bool>()));
     }
 
     public MultiComboBox()
@@ -262,8 +266,6 @@ public partial class MultiComboBox : SelectingItemsControl
         });
 
         this.ItemsView.CollectionChanged += (_, _) => this.ApplyFilter(null);
-
-        IsDropDownOpenProperty.Changed.Subscribe(args => this.OnDropDownOpenChanged(args.GetOldAndNewValue<bool>()));
 
 #pragma warning disable CS0618 // Watermark is kept for back-compat; forward to PlaceholderText
         this.GetObservable(WatermarkProperty).Subscribe(value => this.PlaceholderText = value);

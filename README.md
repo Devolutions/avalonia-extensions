@@ -50,6 +50,7 @@ Screenshots are captured at a fixed width (`1200`) with auto-calculated content 
 ### Limitations
 - Interactive behaviours (e.g. pointerOver, popUpOpen, focus, etc.) are not tested
 - Accelerate controls that depend on a licence (e.g. TreeDataGrid) are not tested
+- Date/time controls use the host's regional settings, including date separators and the first day of the week. Screenshot comparisons require settings matching those used for the baseline (or baselines updated to the maintainer's settings); runtime globalization must remain enabled. XAML literals are parsed invariantly, independently of these settings.
 
 ### Canonical and Personal Baselines
 

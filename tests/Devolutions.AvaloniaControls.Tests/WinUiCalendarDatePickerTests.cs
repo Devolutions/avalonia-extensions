@@ -22,6 +22,43 @@ namespace Devolutions.AvaloniaControls.Tests;
 
 public class WinUiCalendarDatePickerTests
 {
+    [AvaloniaFact]
+    public void Default_date_format_and_first_weekday_follow_regional_settings()
+    {
+        CultureInfo originalCulture = CultureInfo.CurrentCulture;
+        var culture = (CultureInfo)CultureInfo.GetCultureInfo("en-US").Clone();
+        culture.DateTimeFormat.ShortDatePattern = "yyyy/MM/dd";
+        culture.DateTimeFormat.DateSeparator = "-";
+        culture.DateTimeFormat.FirstDayOfWeek = DayOfWeek.Monday;
+        var window = new Window();
+        try
+        {
+            CultureInfo.CurrentCulture = culture;
+            var theme = new DevolutionsWinUiTheme { GlobalStyles = false };
+            theme.BeginInit();
+            theme.EndInit();
+            window.Styles.Add(theme);
+            var picker = new CalendarDatePicker { SelectedDate = new DateTime(2025, 12, 25) };
+            var calendar = new Calendar();
+            window.Content = new StackPanel { Children = { picker, calendar } };
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal("2025-12-25", picker.Text);
+            Assert.Equal(DayOfWeek.Monday, picker.FirstDayOfWeek);
+            Assert.Equal(DayOfWeek.Monday, calendar.FirstDayOfWeek);
+            picker.IsDropDownOpen = true;
+            Dispatcher.UIThread.RunJobs();
+            var popup = Assert.Single(picker.GetVisualDescendants().OfType<Popup>());
+            Assert.Equal(DayOfWeek.Monday, Assert.IsType<Calendar>(popup.Child).FirstDayOfWeek);
+        }
+        finally
+        {
+            window.Close();
+            CultureInfo.CurrentCulture = originalCulture;
+        }
+    }
+
     [AvaloniaTheory]
     [InlineData(false, false)]
     [InlineData(false, true)]

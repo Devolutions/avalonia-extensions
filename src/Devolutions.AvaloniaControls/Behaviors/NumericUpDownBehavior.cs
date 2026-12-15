@@ -321,7 +321,7 @@ public static class NumericUpDownBehavior
             }
 
             string format = this.nud.FormatString ?? string.Empty;
-            return format.Contains("{0")
+            return format.Contains("{0", StringComparison.Ordinal)
                 ? string.Format(this.nud.NumberFormat, format, value)
                 : value.ToString(format, this.nud.NumberFormat);
         }

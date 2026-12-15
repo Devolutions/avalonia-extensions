@@ -13,10 +13,9 @@ using Devolutions.AvaloniaControls.MarkupExtensions;
 ///
 /// Two properties matter here and neither was covered before:
 /// <list type="number">
-/// <item>Parsing is invariant, always. The whole solution runs in globalization-invariant mode
-/// (<c>InvariantGlobalization</c> in Directory.Build.props) and every conversion names
+/// <item>Literal parsing is invariant, even when the runtime uses regional settings. Every conversion names
 /// <see cref="CultureInfo.InvariantCulture"/> explicitly, enforced by the globalization rules in
-/// .editorconfig. There is no culture to handle here and nothing should ever introduce one.</item>
+/// .editorconfig.</item>
 /// <item>Resolving a literal must not need runtime code generation. The <c>dynamic</c> fallback builds a
 /// call site on first use, which loads Microsoft.CSharp and System.Linq.Expressions and emits a
 /// DynamicMethod on the UI thread during the first layout pass that touches the template.</item>
@@ -24,18 +23,24 @@ using Devolutions.AvaloniaControls.MarkupExtensions;
 /// </summary>
 public class MarkupExtensionHelpersTests
 {
-    /// <summary>
-    /// Pins the solution-wide invariant policy at runtime. If this fails, something dropped
-    /// <c>InvariantGlobalization</c> and behaviour can start depending on the machine's locale again.
-    /// </summary>
-    [Fact]
-    public void Everything_runs_in_globalization_invariant_mode()
+    [AvaloniaTheory]
+    [InlineData("en-US")]
+    [InlineData("fr-FR")]
+    [InlineData("tr-TR")]
+    public void Literal_parsing_is_invariant_under_regional_cultures(string cultureName)
     {
-        Assert.True(
-            AppContext.TryGetSwitch("System.Globalization.Invariant", out bool invariant) && invariant,
-            "Expected globalization-invariant mode. Check InvariantGlobalization in Directory.Build.props.");
-
-        Assert.Equal(".", CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator);
+        CultureInfo originalCulture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
+            Assert.Equal(0.25d, Evaluate(MarkupExtensionHelpers.GetParsableBinding<double>("0.25")));
+            Assert.Equal(0.25d, Evaluate(MarkupExtensionHelpers.GetBinding<double>("0.25")));
+            Assert.Equal(0.25d, Evaluate(MarkupExtensionHelpers.GetBindingForPropertyType("0.25", typeof(double))));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = originalCulture;
+        }
     }
 
     [AvaloniaTheory]

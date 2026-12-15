@@ -18,10 +18,10 @@ resharper_class_with_virtual_members_never_inherited_local_highlighting = hint
 # ---------------------------------------------------------------------------
 # Globalization
 #
-# Everything in this solution must behave identically under every thread
-# culture: themes are parsed from XAML literals, resource keys are matched as
-# identifiers, and tests read values back out of resource dictionaries. A
-# machine running under fr-CA must not read "0.25" as 25.
+# XAML literal parsing and resource-key comparisons must be culture-independent.
+# A machine running under fr-CA must not read "0.25" as 25. User-facing date,
+# time, and number formatting must still respect the current culture and regional
+# settings; specify the appropriate culture explicitly rather than disabling globalization.
 #
 # These are errors rather than warnings on purpose — a culture bug is silent
 # and only shows up on someone else's machine.

@@ -602,10 +602,30 @@ fi
 if [[ -s "$summary_file" ]]; then
   printf '\n%s\n' "________________________________________________________________________________"
   printf '\033[33;1m%s\033[0m\n' "Visual regression summary"
-  printf '\033[33;1m%-22s %-14s %-34s %-10s %-8s %s\033[0m\n' "Status" "Theme" "Page" "Variant" "DesiredH" "Path"
-  while IFS=$'\t' read -r status theme page variant path capped_desired_height; do
-    printf '\033[33;1m%-22s %-14s %-34s %-10s %-8s %s\033[0m\n' "$status" "[$theme]" "$page" "$variant" "${capped_desired_height:-}" "$path"
-  done < "$summary_file"
+  for summary_status in "Missing baseline" "Visual regression"; do
+    if ! grep -Fq "${summary_status}"$'\t' "$summary_file"; then
+      continue
+    fi
+    if ! sorted_rows="$(
+      awk -F '\t' -v status="$summary_status" '
+        BEGIN {
+          order["DevExpress"] = "01"; order["WinUiClassic"] = "02"; order["WinUiMica"] = "03"
+          order["MacClassic"] = "04"; order["LiquidGlass"] = "05"; order["Linux"] = "06"
+        }
+        $1 == status {
+          print (($2 in order) ? order[$2] : "99") "\t" $0
+        }
+      ' "$summary_file" | LC_ALL=C sort -t $'\t' -k1,1 -k3,3 -k4,4 -k5,5 -k6,6 -k7,7 | cut -f2-
+    )"; then
+      printf 'Failed to sort visual regression summary.\n' >&2
+      exit 1
+    fi
+    printf '\n\033[33;1m%s\033[0m\n' "$summary_status"
+    printf '\033[33;1m%-14s %-34s %-10s %-8s %s\033[0m\n' "Theme" "Page" "Variant" "DesiredH" "Path"
+    while IFS=$'\t' read -r status theme page variant path capped_desired_height; do
+      printf '\033[33;1m%-14s %-34s %-10s %-8s %s\033[0m\n' "[$theme]" "$page" "$variant" "${capped_desired_height:-}" "$path"
+    done <<< "$sorted_rows"
+  done
   printf '%s\n\n' "________________________________________________________________________________"
 fi
 

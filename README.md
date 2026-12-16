@@ -117,9 +117,13 @@ The xUnit/VSTest filter syntax uses `&` for AND, `|` for OR and `!` for NOT.
 - `./devtest --filter EditableCombo` - shorthand for (`DisplayName~EditableCombo`).
 
 The wrapper prints a visual regression summary for screenshot mismatches and missing
-baselines, including the theme, page, variant, and output path.
-Reference-theme equality failures also appear in this table, with one row per
+baselines, including the theme, page, variant, and output path. Missing baselines
+appear first, followed by visual regressions; themes are ordered by target platform.
+Reference-theme equality failures also appear in the regression section, with one row per
 mismatching light/dark variant.
+To test the wrapper summaries on macOS/Linux, run
+`python3 -m unittest discover -s scripts/tests -p 'test_visual_summary.py'`.
+This also tests the PowerShell wrapper when `pwsh` is available.
 
 **Updating baseline screenshots** when changes are intentional:
 - `./devtest visual --initialize-local-baselines` - captures non-native personal images without comparisons; asks before overwriting a non-empty personal set.

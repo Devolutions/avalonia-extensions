@@ -661,11 +661,32 @@ if ($summaryRows.Count -gt 0) {
     Write-Host ""
     Write-Host "________________________________________________________________________________"
     Write-Host "Visual regression summary" -ForegroundColor Yellow
-    Write-Host ("{0,-22} {1,-14} {2,-34} {3,-10} {4,-8} {5}" -f "Status", "Theme", "Page", "Variant", "DesiredH", "Path") -ForegroundColor Yellow
-
-    foreach ($row in $summaryRows) {
+    $themeOrder = @("DevExpress", "WinUiClassic", "WinUiMica", "MacClassic", "LiquidGlass", "Linux")
+    $sortedRows = foreach ($row in $summaryRows) {
         $parts = $row -split "`t", 6
-        Write-Host ("{0,-22} {1,-14} {2,-34} {3,-10} {4,-8} {5}" -f $parts[0], "[$($parts[1])]", $parts[2], $parts[3], $parts[5], $parts[4]) -ForegroundColor Yellow
+        $themeIndex = [Array]::IndexOf($themeOrder, $parts[1])
+        if ($themeIndex -lt 0) { $themeIndex = $themeOrder.Count }
+        [PSCustomObject]@{
+            Status = $parts[0]
+            Theme = $parts[1]
+            ThemeIndex = $themeIndex
+            Page = $parts[2]
+            Variant = $parts[3]
+            Path = $parts[4]
+            DesiredHeight = $parts[5]
+        }
+    }
+
+    foreach ($summaryStatus in @("Missing baseline", "Visual regression")) {
+        $sectionRows = @($sortedRows | Where-Object { $_.Status -eq $summaryStatus } |
+            Sort-Object ThemeIndex, Theme, Page, Variant, Path, DesiredHeight)
+        if ($sectionRows.Count -eq 0) { continue }
+        Write-Host ""
+        Write-Host $summaryStatus -ForegroundColor Yellow
+        Write-Host ("{0,-14} {1,-34} {2,-10} {3,-8} {4}" -f "Theme", "Page", "Variant", "DesiredH", "Path") -ForegroundColor Yellow
+        foreach ($row in $sectionRows) {
+            Write-Host ("{0,-14} {1,-34} {2,-10} {3,-8} {4}" -f "[$($row.Theme)]", $row.Page, $row.Variant, $row.DesiredHeight, $row.Path) -ForegroundColor Yellow
+        }
     }
 
     Write-Host "________________________________________________________________________________"

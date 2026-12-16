@@ -621,11 +621,21 @@ if [[ -s "$summary_file" ]]; then
       exit 1
     fi
     printf '\n\033[33;1m%s\033[0m\n' "$summary_status"
-    printf '\033[33;1m%-14s %-34s %-10s %-8s %s\033[0m\n' "Theme" "Page" "Variant" "DesiredH" "Path"
+    printf '\033[33;1m%-14s %-34s %-10s %s\033[0m\n' "Theme" "Page" "Variant" "Path"
     while IFS=$'\t' read -r status theme page variant path capped_desired_height; do
-      printf '\033[33;1m%-14s %-34s %-10s %-8s %s\033[0m\n' "[$theme]" "$page" "$variant" "${capped_desired_height:-}" "$path"
+      printf '\033[33;1m%-14s %-34s %-10s %s\033[0m\n' "[$theme]" "$page" "$variant" "$path"
     done <<< "$sorted_rows"
   done
+  if ! capped_pages="$(awk -F '\t' 'NF >= 6 && $6 != "" { print $3 }' "$summary_file" | LC_ALL=C sort -u)"; then
+    printf 'Failed to collect visual capture height warnings.\n' >&2
+    exit 1
+  fi
+  if [[ -n "$capped_pages" ]]; then
+    printf '\n'
+    while IFS= read -r page; do
+      printf '\033[33;1mPage %s exceeds the maximal capture height of 3000 units - some differences may be hidden.\033[0m\n' "$page"
+    done <<< "$capped_pages"
+  fi
   printf '%s\n\n' "________________________________________________________________________________"
 fi
 

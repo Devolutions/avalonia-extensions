@@ -683,9 +683,18 @@ if ($summaryRows.Count -gt 0) {
         if ($sectionRows.Count -eq 0) { continue }
         Write-Host ""
         Write-Host $summaryStatus -ForegroundColor Yellow
-        Write-Host ("{0,-14} {1,-34} {2,-10} {3,-8} {4}" -f "Theme", "Page", "Variant", "DesiredH", "Path") -ForegroundColor Yellow
+        Write-Host ("{0,-14} {1,-34} {2,-10} {3}" -f "Theme", "Page", "Variant", "Path") -ForegroundColor Yellow
         foreach ($row in $sectionRows) {
-            Write-Host ("{0,-14} {1,-34} {2,-10} {3,-8} {4}" -f "[$($row.Theme)]", $row.Page, $row.Variant, $row.DesiredHeight, $row.Path) -ForegroundColor Yellow
+            Write-Host ("{0,-14} {1,-34} {2,-10} {3}" -f "[$($row.Theme)]", $row.Page, $row.Variant, $row.Path) -ForegroundColor Yellow
+        }
+    }
+
+    $cappedPages = @($sortedRows | Where-Object { -not [string]::IsNullOrEmpty($_.DesiredHeight) } |
+        Select-Object -ExpandProperty Page -Unique | Sort-Object)
+    if ($cappedPages.Count -gt 0) {
+        Write-Host ""
+        foreach ($page in $cappedPages) {
+            Write-Host "Page $page exceeds the maximal capture height of 3000 units - some differences may be hidden." -ForegroundColor Yellow
         }
     }
 

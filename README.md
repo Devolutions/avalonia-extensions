@@ -120,7 +120,8 @@ The wrapper prints a visual regression summary for screenshot mismatches and mis
 baselines, including the theme, page, variant, and output path. Missing baselines
 appear first, followed by visual regressions; themes are ordered by target platform.
 Reference-theme equality failures also appear in the regression section, with one row per
-mismatching light/dark variant.
+mismatching light/dark variant. Pages with reported failures that exceed the capture height
+limit are listed in warnings after the results.
 To test the wrapper summaries on macOS/Linux, run
 `python3 -m unittest discover -s scripts/tests -p 'test_visual_summary.py'`.
 This also tests the PowerShell wrapper when `pwsh` is available.

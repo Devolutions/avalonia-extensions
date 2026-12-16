@@ -20,6 +20,7 @@ using SampleApp.PageCatalog;
 public class VisualRegressionTests
 {
   private const double DefaultCaptureWidth = 1200;
+  // Keep the capture-height warnings in scripts/test.sh and scripts/test.ps1 in sync.
   private const double MaxCaptureHeight = 3000;
   private const double CaptureHeightSlack = 1;
   private const double ResizeEpsilon = 0.5;

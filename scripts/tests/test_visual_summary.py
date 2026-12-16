@@ -62,7 +62,7 @@ class VisualSummaryTests(unittest.TestCase):
             "No baseline found for [WinUiClassic] ZPage - Light. Expected: baseline. Saved screenshot to test path.png.",
             "No baseline found for [FutureTheme] ZPage - Light. Expected: baseline. Saved screenshot to test path.png.",
             "No baseline found for [MacClassic] APage - Dark. DesiredH=3456. Expected: baseline. Saved screenshot to test path.png.",
-            "Visual regression detected for [DevExpress] APage - Dark. Diff saved to diff path",
+            "Visual regression detected for [DevExpress] APage - Dark. DesiredH=3456. Diff saved to diff path",
         ]
         failures.append(failures[0])
 
@@ -81,7 +81,10 @@ class VisualSummaryTests(unittest.TestCase):
                 )
                 regression_rows = re.findall(r"^\[([^]]+)\]\s+(\S+)", output[regression:], re.MULTILINE)
                 self.assertEqual([("DevExpress", "APage"), ("Linux", "ZPage")], regression_rows)
-                self.assertIn("3456", output)
+                warning = "Page APage exceeds the maximal capture height of 3000 units - some differences may be hidden."
+                self.assertEqual(1, output.count(warning))
+                self.assertGreater(output.index(warning), regression)
+                self.assertNotIn("DesiredH", output)
                 self.assertIn("test path.png", output)
                 self.assertIn("diff path", output)
 
@@ -99,6 +102,7 @@ class VisualSummaryTests(unittest.TestCase):
                     if present:
                         self.assertIn(present, output)
                     self.assertNotIn(absent, output)
+                    self.assertNotIn("exceeds the maximal capture height", output)
 
 
 if __name__ == "__main__":

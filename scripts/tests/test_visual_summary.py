@@ -85,8 +85,11 @@ class VisualSummaryTests(unittest.TestCase):
                 self.assertEqual(1, output.count(warning))
                 self.assertGreater(output.index(warning), regression)
                 self.assertNotIn("DesiredH", output)
-                self.assertIn("test path.png", output)
-                self.assertIn("diff path", output)
+                location = "All diffs are saved under ../../../Screenshots/Test-Diffs/[date-time-stamp]"
+                self.assertEqual(1, output.count(location))
+                self.assertLess(output.index(location), missing)
+                self.assertNotIn("test path.png", output)
+                self.assertNotIn("diff path", output)
 
     def test_empty_sections_are_not_printed(self):
         missing = "No baseline found for [Linux] Page - Light. Expected: baseline. Saved screenshot to test.png."

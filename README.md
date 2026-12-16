@@ -117,7 +117,7 @@ The xUnit/VSTest filter syntax uses `&` for AND, `|` for OR and `!` for NOT.
 - `./devtest --filter EditableCombo` - shorthand for (`DisplayName~EditableCombo`).
 
 The wrapper prints a visual regression summary for screenshot mismatches and missing
-baselines, including the theme, page, variant, and output path. Missing baselines
+baselines, including the theme, page, and variant, with a shared diff-location hint. Missing baselines
 appear first, followed by visual regressions; themes are ordered by target platform.
 Reference-theme equality failures also appear in the regression section, with one row per
 mismatching light/dark variant. Pages with reported failures that exceed the capture height

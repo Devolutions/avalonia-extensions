@@ -602,6 +602,7 @@ fi
 if [[ -s "$summary_file" ]]; then
   printf '\n%s\n' "________________________________________________________________________________"
   printf '\033[33;1m%s\033[0m\n' "Visual regression summary"
+  printf '\n%s\n' "All diffs are saved under ../../../Screenshots/Test-Diffs/[date-time-stamp]"
   for summary_status in "Missing baseline" "Visual regression"; do
     if ! grep -Fq "${summary_status}"$'\t' "$summary_file"; then
       continue
@@ -621,9 +622,9 @@ if [[ -s "$summary_file" ]]; then
       exit 1
     fi
     printf '\n\033[33;1m%s\033[0m\n' "$summary_status"
-    printf '\033[33;1m%-14s %-34s %-10s %s\033[0m\n' "Theme" "Page" "Variant" "Path"
+    printf '\033[33;1m%-14s %-34s %s\033[0m\n' "Theme" "Page" "Variant"
     while IFS=$'\t' read -r status theme page variant path capped_desired_height; do
-      printf '\033[33;1m%-14s %-34s %-10s %s\033[0m\n' "[$theme]" "$page" "$variant" "$path"
+      printf '\033[33;1m%-14s %-34s %s\033[0m\n' "[$theme]" "$page" "$variant"
     done <<< "$sorted_rows"
   done
   if ! capped_pages="$(awk -F '\t' 'NF >= 6 && $6 != "" { print $3 }' "$summary_file" | LC_ALL=C sort -u)"; then

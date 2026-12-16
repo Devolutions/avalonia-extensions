@@ -661,6 +661,8 @@ if ($summaryRows.Count -gt 0) {
     Write-Host ""
     Write-Host "________________________________________________________________________________"
     Write-Host "Visual regression summary" -ForegroundColor Yellow
+    Write-Host ""
+    Write-Host "All diffs are saved under ../../../Screenshots/Test-Diffs/[date-time-stamp]"
     $themeOrder = @("DevExpress", "WinUiClassic", "WinUiMica", "MacClassic", "LiquidGlass", "Linux")
     $sortedRows = foreach ($row in $summaryRows) {
         $parts = $row -split "`t", 6
@@ -683,9 +685,9 @@ if ($summaryRows.Count -gt 0) {
         if ($sectionRows.Count -eq 0) { continue }
         Write-Host ""
         Write-Host $summaryStatus -ForegroundColor Yellow
-        Write-Host ("{0,-14} {1,-34} {2,-10} {3}" -f "Theme", "Page", "Variant", "Path") -ForegroundColor Yellow
+        Write-Host ("{0,-14} {1,-34} {2}" -f "Theme", "Page", "Variant") -ForegroundColor Yellow
         foreach ($row in $sectionRows) {
-            Write-Host ("{0,-14} {1,-34} {2,-10} {3}" -f "[$($row.Theme)]", $row.Page, $row.Variant, $row.Path) -ForegroundColor Yellow
+            Write-Host ("{0,-14} {1,-34} {2}" -f "[$($row.Theme)]", $row.Page, $row.Variant) -ForegroundColor Yellow
         }
     }
 

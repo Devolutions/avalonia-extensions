@@ -661,8 +661,6 @@ if ($summaryRows.Count -gt 0) {
     Write-Host ""
     Write-Host "________________________________________________________________________________"
     Write-Host "Visual regression summary" -ForegroundColor Yellow
-    Write-Host ""
-    Write-Host "All diffs are saved under ../../../Screenshots/Test-Diffs/[date-time-stamp]"
     $themeOrder = @("DevExpress", "WinUiClassic", "WinUiMica", "MacClassic", "LiquidGlass", "Linux")
     $sortedRows = foreach ($row in $summaryRows) {
         $parts = $row -split "`t", 6
@@ -679,6 +677,17 @@ if ($summaryRows.Count -gt 0) {
         }
     }
 
+    $diffDirectories = @($sortedRows | Where-Object { $_.Status -eq "Visual regression" } | ForEach-Object {
+        if ($_.Path -match '^(.*[\\/]Test-Diffs[\\/][^\\/]+)(?:[\\/]|$)') { $Matches[1] }
+        else { $_.Path }
+    } | Sort-Object -Unique)
+    if ($diffDirectories.Count -gt 0) {
+        Write-Host ""
+        foreach ($diffDirectory in $diffDirectories) {
+            Write-Host "Diffs are saved under $diffDirectory"
+        }
+    }
+
     foreach ($summaryStatus in @("Missing baseline", "Visual regression")) {
         $sectionRows = @($sortedRows | Where-Object { $_.Status -eq $summaryStatus } |
             Sort-Object ThemeIndex, Theme, Page, Variant, Path, DesiredHeight)
@@ -686,8 +695,13 @@ if ($summaryRows.Count -gt 0) {
         Write-Host ""
         Write-Host $summaryStatus -ForegroundColor Yellow
         Write-Host ("{0,-14} {1,-34} {2}" -f "Theme", "Page", "Variant") -ForegroundColor Yellow
+        $previousTheme = $null
         foreach ($row in $sectionRows) {
+            if ($null -ne $previousTheme -and $row.Theme -cne $previousTheme) {
+                Write-Host ""
+            }
             Write-Host ("{0,-14} {1,-34} {2}" -f "[$($row.Theme)]", $row.Page, $row.Variant) -ForegroundColor Yellow
+            $previousTheme = $row.Theme
         }
     }
 

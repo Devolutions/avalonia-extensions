@@ -602,7 +602,26 @@ fi
 if [[ -s "$summary_file" ]]; then
   printf '\n%s\n' "________________________________________________________________________________"
   printf '\033[33;1m%s\033[0m\n' "Visual regression summary"
-  printf '\n%s\n' "All diffs are saved under ../../../Screenshots/Test-Diffs/[date-time-stamp]"
+  if ! diff_directories="$(
+    awk -F '\t' '
+      $1 == "Visual regression" {
+        path = $5
+        if (match(path, /[\/\\]Test-Diffs[\/\\][^\/\\]+/)) {
+          path = substr(path, 1, RSTART + RLENGTH - 1)
+        }
+        print path
+      }
+    ' "$summary_file" | LC_ALL=C sort -u
+  )"; then
+    printf 'Failed to collect visual diff locations.\n' >&2
+    exit 1
+  fi
+  if [[ -n "$diff_directories" ]]; then
+    printf '\n'
+    while IFS= read -r diff_directory; do
+      printf 'Diffs are saved under %s\n' "$diff_directory"
+    done <<< "$diff_directories"
+  fi
   for summary_status in "Missing baseline" "Visual regression"; do
     if ! grep -Fq "${summary_status}"$'\t' "$summary_file"; then
       continue
@@ -623,8 +642,13 @@ if [[ -s "$summary_file" ]]; then
     fi
     printf '\n\033[33;1m%s\033[0m\n' "$summary_status"
     printf '\033[33;1m%-14s %-34s %s\033[0m\n' "Theme" "Page" "Variant"
+    previous_theme=""
     while IFS=$'\t' read -r status theme page variant path capped_desired_height; do
+      if [[ -n "$previous_theme" && "$theme" != "$previous_theme" ]]; then
+        printf '\n'
+      fi
       printf '\033[33;1m%-14s %-34s %s\033[0m\n' "[$theme]" "$page" "$variant"
+      previous_theme="$theme"
     done <<< "$sorted_rows"
   done
   if ! capped_pages="$(awk -F '\t' 'NF >= 6 && $6 != "" { print $3 }' "$summary_file" | LC_ALL=C sort -u)"; then

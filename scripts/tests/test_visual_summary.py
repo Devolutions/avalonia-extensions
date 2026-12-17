@@ -53,7 +53,7 @@ class VisualSummaryTests(unittest.TestCase):
 
     def test_sections_and_platform_theme_order(self):
         failures = [
-            "Visual regression detected for [Linux] ZPage - Light. Baseline: baseline. Diff saved to diff path",
+            "Visual regression detected for [Linux] ZPage - Light. Baseline: baseline. Diff saved to ../../../Screenshots/Test-Diffs/2026-12-16__18-02/Linux",
             "No baseline found for [Linux] ZPage - Light. Expected: baseline. Saved screenshot to test path.png.",
             "No baseline found for [LiquidGlass] BPage - Light. Expected: baseline. Saved screenshot to test path.png.",
             "No baseline found for [MacClassic] ZPage - Light. Expected: baseline. Saved screenshot to test path.png.",
@@ -62,7 +62,7 @@ class VisualSummaryTests(unittest.TestCase):
             "No baseline found for [WinUiClassic] ZPage - Light. Expected: baseline. Saved screenshot to test path.png.",
             "No baseline found for [FutureTheme] ZPage - Light. Expected: baseline. Saved screenshot to test path.png.",
             "No baseline found for [MacClassic] APage - Dark. DesiredH=3456. Expected: baseline. Saved screenshot to test path.png.",
-            "Visual regression detected for [DevExpress] APage - Dark. DesiredH=3456. Diff saved to diff path",
+            "Visual regression detected for [DevExpress] APage - Dark. DesiredH=3456. Diff saved to ../../../Screenshots/Test-Diffs/2026-12-16__18-02/DevExpress",
         ]
         failures.append(failures[0])
 
@@ -81,15 +81,19 @@ class VisualSummaryTests(unittest.TestCase):
                 )
                 regression_rows = re.findall(r"^\[([^]]+)\]\s+(\S+)", output[regression:], re.MULTILINE)
                 self.assertEqual([("DevExpress", "APage"), ("Linux", "ZPage")], regression_rows)
+                self.assertRegex(output[missing:regression], r"\[DevExpress\][^\n]*\n\n\[WinUiClassic\]")
+                self.assertRegex(output[missing:regression], r"\[MacClassic\][^\n]*APage[^\n]*\n\[MacClassic\][^\n]*ZPage")
+                self.assertRegex(output[regression:], r"\[DevExpress\][^\n]*\n\n\[Linux\]")
                 warning = "Page APage exceeds the maximal capture height of 3000 units - some differences may be hidden."
                 self.assertEqual(1, output.count(warning))
                 self.assertGreater(output.index(warning), regression)
                 self.assertNotIn("DesiredH", output)
-                location = "All diffs are saved under ../../../Screenshots/Test-Diffs/[date-time-stamp]"
+                location = "Diffs are saved under ../../../Screenshots/Test-Diffs/2026-12-16__18-02"
                 self.assertEqual(1, output.count(location))
                 self.assertLess(output.index(location), missing)
                 self.assertNotIn("test path.png", output)
-                self.assertNotIn("diff path", output)
+                self.assertNotIn("2026-12-16__18-02/Linux", output)
+                self.assertNotIn("2026-12-16__18-02/DevExpress", output)
 
     def test_empty_sections_are_not_printed(self):
         missing = "No baseline found for [Linux] Page - Light. Expected: baseline. Saved screenshot to test.png."

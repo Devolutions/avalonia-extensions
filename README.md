@@ -112,9 +112,14 @@ The xUnit/VSTest filter syntax uses `&` for AND, `|` for OR and `!` for NOT.
 🆕 **Shorthand command & cleaner output:**
 - `./devtest` (macOS/Linux/Git Bash) or `.\devtest` (Windows PowerShell/CMD) - runs all tests with a succinct summary.
 - `./devtest visual` - runs all tests in `Devolutions.AvaloniaControls.VisualTests`.
+- `./devtest visual --platform win` - runs visual page tests for DevExpress, WinUiClassic, and WinUiMica. Use `mac` for MacClassic/LiquidGlass or `linux` for Linux/Yaru, regardless of the host OS.
 - `./devtest nonvisual` - runs all tests in `Devolutions.AvaloniaControls.Tests`.
 - `./devtest functional` - alias for `nonvisual`.
 - `./devtest --filter EditableCombo` - shorthand for (`DisplayName~EditableCombo`).
+
+`--platform` requires the `visual` preset and cannot be combined with an explicit `--filter`.
+It also limits which themes are selected when updating or initializing baselines; the baseline
+approval and native/personal routing rules above still apply.
 
 The wrapper prints a visual regression summary for screenshot mismatches and missing
 baselines, including the theme, page, and variant. When regressions exist, it shows their
@@ -123,7 +128,7 @@ appear first, followed by visual regressions; themes are ordered by target platf
 Reference-theme equality failures also appear in the regression section, with one row per
 mismatching light/dark variant. Captured pages with reported failures that exceed the capture height
 limit are listed in warnings after the results; missing-baseline cases are not measured.
-To test the wrapper summaries on macOS/Linux, run
+To test the wrapper summaries and platform filters on macOS/Linux, run
 `python3 -m unittest discover -s scripts/tests -p 'test_visual_summary.py'`.
 This also tests the PowerShell wrapper when `pwsh` is available.
 

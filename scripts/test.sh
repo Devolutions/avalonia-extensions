@@ -61,6 +61,8 @@ preset_token=""
 preset_project=""
 update_baselines=0
 initialize_local_baselines=0
+platform=""
+has_platform_arg=0
 
 if [[ $# -gt 0 && ( "$1" == "--update-baselines" || "$1" == "--initialize-local-baselines" ) ]]; then
   if [[ "$1" == "--update-baselines" ]]; then update_baselines=1; else initialize_local_baselines=1; fi
@@ -85,6 +87,24 @@ while [[ $# -gt 0 ]]; do
     --initialize-local-baselines)
       initialize_local_baselines=1
       shift
+      ;;
+    --platform|--platform=*)
+      if [[ "$has_platform_arg" -eq 1 ]]; then
+        printf '%s\n' "Specify --platform only once." >&2
+        exit 1
+      fi
+      has_platform_arg=1
+      if [[ "$1" == "--platform" ]]; then
+        if [[ $# -lt 2 || "$2" == --* ]]; then
+          printf '%s\n' "--platform requires win, mac, or linux." >&2
+          exit 1
+        fi
+        platform="$2"
+        shift 2
+      else
+        platform="${1#--platform=}"
+        shift
+      fi
       ;;
     --filter)
       has_filter_arg=1
@@ -130,6 +150,25 @@ fi
 if [[ "$has_filter_arg" -eq 1 && ( -n "$preset_project" || -n "$preset_filter" ) ]]; then
   printf '%s\n' "Cannot combine preset '$preset_token' with an explicit --filter. Use one or the other." >&2
   exit 1
+fi
+
+if [[ "$has_platform_arg" -eq 1 ]]; then
+  if [[ "$preset_token" != "visual" ]]; then
+    printf '%s\n' "--platform requires the visual preset." >&2
+    exit 1
+  fi
+  # Match the theme argument, not page/reference names; MSBuild requires encoded commas and quotes.
+  case "$(printf '%s' "$platform" | tr '[:upper:]' '[:lower:]')" in
+    win) theme_filter='DisplayName~%2C themeName: %22DevExpress%22|DisplayName~%2C themeName: %22WinUiClassic%22|DisplayName~%2C themeName: %22WinUiMica%22' ;;
+    mac) theme_filter='DisplayName~%2C themeName: %22MacClassic%22|DisplayName~%2C themeName: %22LiquidGlass%22' ;;
+    linux) theme_filter='DisplayName~%2C themeName: %22Linux%22' ;;
+    *)
+      printf '%s\n' "Unknown platform '$platform'. Use win, mac, or linux." >&2
+      exit 1
+      ;;
+  esac
+  dotnet_args+=("--filter" "FullyQualifiedName~VisualRegressionTests.TestPage&($theme_filter)")
+  has_filter_arg=1
 fi
 
 if [[ -n "$preset_filter" ]]; then

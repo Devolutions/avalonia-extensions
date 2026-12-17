@@ -125,6 +125,8 @@ $presetToken = $null
 $presetProject = $null
 $updateBaselines = $false
 $initializeLocalBaselines = $false
+$platform = $null
+$hasPlatformArg = $false
 if ($args.Count -gt 0 -and $args[0] -in @("--update-baselines", "--initialize-local-baselines")) {
     $updateBaselines = $args[0] -eq "--update-baselines"
     $initializeLocalBaselines = $args[0] -eq "--initialize-local-baselines"
@@ -156,6 +158,25 @@ for ($index = 0; $index -lt $args.Count; ) {
     if ($current -eq "--initialize-local-baselines") {
         $initializeLocalBaselines = $true
         $index += 1
+        continue
+    }
+
+    if ($current -eq "--platform" -or $current.StartsWith("--platform=")) {
+        if ($hasPlatformArg) {
+            throw "Specify --platform only once."
+        }
+        $hasPlatformArg = $true
+        if ($current -eq "--platform") {
+            if ($index + 1 -ge $args.Count -or $args[$index + 1].StartsWith("--")) {
+                throw "--platform requires win, mac, or linux."
+            }
+            $platform = $args[$index + 1]
+            $index += 2
+        }
+        else {
+            $platform = $current.Substring(11)
+            $index += 1
+        }
         continue
     }
 
@@ -212,6 +233,22 @@ if ($updateBaselines -and $initializeLocalBaselines) {
 
 if ($hasFilterArg -and ($null -ne $presetProject -or -not [string]::IsNullOrEmpty($presetFilter))) {
     throw "Cannot combine preset '$presetToken' with an explicit --filter. Use one or the other."
+}
+
+if ($hasPlatformArg) {
+    if ($presetToken -ne "visual") {
+        throw "--platform requires the visual preset."
+    }
+    # Match the theme argument, not page/reference names; MSBuild requires encoded commas and quotes.
+    $themeFilter = switch ($platform.ToLowerInvariant()) {
+        "win" { 'DisplayName~%2C themeName: %22DevExpress%22|DisplayName~%2C themeName: %22WinUiClassic%22|DisplayName~%2C themeName: %22WinUiMica%22' }
+        "mac" { 'DisplayName~%2C themeName: %22MacClassic%22|DisplayName~%2C themeName: %22LiquidGlass%22' }
+        "linux" { 'DisplayName~%2C themeName: %22Linux%22' }
+        default { throw "Unknown platform '$platform'. Use win, mac, or linux." }
+    }
+    $dotnetArgs.Add("--filter")
+    $dotnetArgs.Add("FullyQualifiedName~VisualRegressionTests.TestPage&($themeFilter)")
+    $hasFilterArg = $true
 }
 
 if (-not [string]::IsNullOrEmpty($presetFilter)) {

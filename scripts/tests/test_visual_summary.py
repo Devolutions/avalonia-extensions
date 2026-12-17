@@ -140,5 +140,106 @@ class VisualSummaryTests(unittest.TestCase):
                 self.assertIn("Diffs are saved under /Screenshots/Test-Diffs/2026-12-16__18-03", output)
 
 
+@unittest.skipIf(os.name == "nt", "The fake dotnet executable requires a POSIX shell")
+class VisualPlatformTests(unittest.TestCase):
+    def wrappers(self):
+        yield "bash", []
+        if shutil.which("pwsh"):
+            yield "pwsh", ["-NoProfile", "-File"]
+
+    def run_platform(self, executable, prefix, arguments):
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            script = directory / ("test.ps1" if executable == "pwsh" else "test.sh")
+            shutil.copyfile(ROOT / "scripts" / script.name, script)
+            dotnet = directory / "dotnet"
+            dotnet.write_text(
+                "#!/bin/sh\n"
+                "printf '%s\\n' '__CALL__' \"$@\" >> \"$FAKE_TEST_ARGS\"\n"
+                "printf 'UPDATE=%s\\nINITIALIZE=%s\\n' \"${UPDATE_BASELINES-}\" \"${INITIALIZE_LOCAL_BASELINES-}\" >> \"$FAKE_TEST_ARGS\"\n"
+                "case \" $* \" in\n"
+                "  *' --list-tests '*) printf 'Test run for fake\\n    fake test\\n'; exit 0 ;;\n"
+                "esac\n"
+                "printf 'Passed! - Failed: 0, Passed: 1, Skipped: 0, Total: 1, Duration: 1 Seconds - fake\\n'\n"
+            )
+            dotnet.chmod(0o755)
+            log = directory / "args"
+            environment = os.environ.copy()
+            environment["PATH"] = str(directory) + os.pathsep + environment["PATH"]
+            environment["FAKE_TEST_ARGS"] = str(log)
+            for variable in ("UPDATE_BASELINES", "INITIALIZE_LOCAL_BASELINES", "OVERWRITE_LOCAL_BASELINES"):
+                environment.pop(variable, None)
+            result = subprocess.run(
+                [executable, *prefix, str(script), *arguments],
+                cwd=ROOT, env=environment, capture_output=True, text=True, timeout=30,
+            )
+            calls = log.read_text().split("__CALL__\n")[1:] if log.exists() else []
+            return result, [call.splitlines() for call in calls]
+
+    def test_platform_selects_themes_for_discovery_and_execution(self):
+        platforms = {
+            "win": {"DevExpress", "WinUiClassic", "WinUiMica"},
+            "mac": {"MacClassic", "LiquidGlass"},
+            "linux": {"Linux"},
+        }
+        for executable, prefix in self.wrappers():
+            for platform, expected in platforms.items():
+                with self.subTest(wrapper=executable, platform=platform):
+                    result, calls = self.run_platform(executable, prefix, ["visual", "--platform", platform])
+                    self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                    self.assertEqual(2, len(calls))
+                    self.assertIn("--list-tests", calls[0])
+                    for call in calls:
+                        expression = call[call.index("--filter") + 1]
+                        self.assertTrue(expression.startswith("FullyQualifiedName~VisualRegressionTests.TestPage&"))
+                        self.assertEqual(expected, set(re.findall(r"DisplayName~%2C themeName: %22([^%]+)%22", expression)))
+
+    def test_platform_combines_with_capture_initialization(self):
+        for executable, prefix in self.wrappers():
+            with self.subTest(wrapper=executable):
+                result, calls = self.run_platform(executable, prefix, [
+                    "visual", "--platform=MAC", "--initialize-local-baselines",
+                ])
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                self.assertEqual(2, len(calls))
+                for call in calls:
+                    self.assertEqual(1, call.count("--filter"))
+                    self.assertIn("INITIALIZE=true", call)
+                    expression = call[call.index("--filter") + 1]
+                    self.assertIn("DisplayName~%2C themeName: %22MacClassic%22", expression)
+                    self.assertTrue(expression.endswith("&FullyQualifiedName~VisualRegressionTests.TestPage"))
+
+    def test_platform_combines_with_baseline_update(self):
+        for executable, prefix in self.wrappers():
+            with self.subTest(wrapper=executable):
+                result, calls = self.run_platform(executable, prefix, [
+                    "visual", "--platform", "win", "--update-baselines",
+                ])
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                self.assertEqual(2, len(calls))
+                for call in calls:
+                    self.assertIn("UPDATE=true", call)
+                    expression = call[call.index("--filter") + 1]
+                    self.assertIn("DisplayName~%2C themeName: %22WinUiMica%22", expression)
+
+    def test_invalid_platform_arguments_fail_before_running_tests(self):
+        cases = [
+            (["visual", "--platform"], "requires win, mac, or linux"),
+            (["visual", "--platform="], "Unknown platform"),
+            (["visual", "--platform", "other"], "Unknown platform"),
+            (["visual", "--platform", "win", "--platform", "mac"], "only once"),
+            (["--platform", "win"], "requires the visual preset"),
+            (["nonvisual", "--platform", "win"], "requires the visual preset"),
+            (["visual", "--platform", "win", "--filter", "Button"], "explicit --filter"),
+        ]
+        for executable, prefix in self.wrappers():
+            for arguments, message in cases:
+                with self.subTest(wrapper=executable, arguments=arguments):
+                    result, calls = self.run_platform(executable, prefix, arguments)
+                    self.assertNotEqual(0, result.returncode)
+                    self.assertIn(message, result.stderr)
+                    self.assertEqual([], calls)
+
+
 if __name__ == "__main__":
     unittest.main()

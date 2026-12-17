@@ -40,7 +40,6 @@ public class App : Application
 
     private readonly Styles themeStylesContainer = [];
     private Styles? devExpressStyles;
-    private bool devToolsAttached;
     private Styles? fluentStyles;
     private Styles? linuxYaruStyles;
     private Styles? simpleStyles;
@@ -548,19 +547,6 @@ public class App : Application
         }
 
         base.OnFrameworkInitializationCompleted();
-    }
-
-    public void AttachDevToolsOnce()
-    {
-        if (this.devToolsAttached)
-        {
-            return;
-        }
-
-#if DEBUG
-        this.AttachDeveloperTools();
-#endif
-        this.devToolsAttached = true;
     }
 }
 

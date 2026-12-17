@@ -52,11 +52,6 @@ public partial class MainWindow : Window
         // Title stays as-is from XAML if anything goes wrong
       }
     };
-
-#if DEBUG
-    // Enable Accelerate dev tools (AvaloniaUI.DiagnosticsSupport)
-    (Application.Current as App)?.AttachDevToolsOnce();
-#endif
   }
 
   public void SuppressThemeChangeEvents(bool suppress)

@@ -685,16 +685,35 @@ if [[ -s "$summary_file" ]]; then
       printf 'Failed to sort visual regression summary.\n' >&2
       exit 1
     fi
-    printf '\n\033[33;1m%s\033[0m\n' "$summary_status"
-    printf '\033[33;1m%-14s %-34s %s\033[0m\n' "Theme" "Page" "Variant"
+    if [[ "$summary_status" == "Missing baseline" ]]; then
+      section_heading="Missing Baselines"
+      section_color="38;2;173;216;230;1"
+    else
+      section_heading="Visual Regressions"
+      section_color="33;1"
+    fi
+    underline="$(printf '%*s' "${#section_heading}" '' | tr ' ' '-')"
+    printf '\n\033[%sm%s\033[0m\n\033[%sm%s\033[0m\n' "$section_color" "$section_heading" "$section_color" "$underline"
+    printf '\033[%sm%-14s %-34s %s\033[0m\n' "$section_color" "Theme" "Page" "Variant"
     previous_theme=""
+    reference_footnote_pending=0
     while IFS=$'\t' read -r status theme page variant path capped_desired_height; do
       if [[ -n "$previous_theme" && "$theme" != "$previous_theme" ]]; then
+        if [[ "$reference_footnote_pending" -eq 1 ]]; then
+          printf '\n\033[%sm%s\033[0m\n' "$section_color" "* Pages where WinUiClassic should be identical to WinUiMica are directly compared against WinUiMica renderings, not stored baselines."
+          reference_footnote_pending=0
+        fi
         printf '\n'
       fi
-      printf '\033[33;1m%-14s %-34s %s\033[0m\n' "[$theme]" "$page" "$variant"
+      printf '\033[%sm%-14s %-34s %s\033[0m\n' "$section_color" "[$theme]" "$page" "$variant"
+      if [[ "$status" == "Visual regression" && "$theme" == "WinUiClassic" && "$page" == *" *" ]]; then
+        reference_footnote_pending=1
+      fi
       previous_theme="$theme"
     done <<< "$sorted_rows"
+    if [[ "$reference_footnote_pending" -eq 1 ]]; then
+      printf '\n\033[%sm%s\033[0m\n' "$section_color" "* Pages where WinUiClassic should be identical to WinUiMica are directly compared against WinUiMica renderings, not stored baselines."
+    fi
   done
   if ! capped_pages="$(awk -F '\t' 'NF >= 6 && $6 != "" { print $3 }' "$summary_file" | LC_ALL=C sort -u)"; then
     printf 'Failed to collect visual capture height warnings.\n' >&2

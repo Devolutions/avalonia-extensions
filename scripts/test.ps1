@@ -735,16 +735,33 @@ if ($summaryRows.Count -gt 0) {
         $sectionRows = @($sortedRows | Where-Object { $_.Status -eq $summaryStatus } |
             Sort-Object ThemeIndex, Theme, Page, Variant, Path, DesiredHeight)
         if ($sectionRows.Count -eq 0) { continue }
+        $sectionHeading = if ($summaryStatus -eq "Missing baseline") { "Missing Baselines" } else { "Visual Regressions" }
+        $sectionColor = if ($summaryStatus -eq "Missing baseline") { "38;2;173;216;230;1" } else { "33;1" }
         Write-Host ""
-        Write-Host $summaryStatus -ForegroundColor Yellow
-        Write-Host ("{0,-14} {1,-34} {2}" -f "Theme", "Page", "Variant") -ForegroundColor Yellow
+        Write-Host ("{0}[{1}m{2}{0}[0m" -f $escape, $sectionColor, $sectionHeading)
+        Write-Host ("{0}[{1}m{2}{0}[0m" -f $escape, $sectionColor, ("-" * $sectionHeading.Length))
+        Write-Host ("{0}[{1}m{2,-14} {3,-34} {4}{0}[0m" -f $escape, $sectionColor, "Theme", "Page", "Variant")
         $previousTheme = $null
+        $referenceFootnotePending = $false
+        $referenceFootnote = "* Pages where WinUiClassic should be identical to WinUiMica are directly compared against WinUiMica renderings, not stored baselines."
         foreach ($row in $sectionRows) {
             if ($null -ne $previousTheme -and $row.Theme -cne $previousTheme) {
+                if ($referenceFootnotePending) {
+                    Write-Host ""
+                    Write-Host ("{0}[{1}m{2}{0}[0m" -f $escape, $sectionColor, $referenceFootnote)
+                    $referenceFootnotePending = $false
+                }
                 Write-Host ""
             }
-            Write-Host ("{0,-14} {1,-34} {2}" -f "[$($row.Theme)]", $row.Page, $row.Variant) -ForegroundColor Yellow
+            Write-Host ("{0}[{1}m{2,-14} {3,-34} {4}{0}[0m" -f $escape, $sectionColor, "[$($row.Theme)]", $row.Page, $row.Variant)
+            if ($row.Status -eq "Visual regression" -and $row.Theme -ceq "WinUiClassic" -and $row.Page.EndsWith(" *")) {
+                $referenceFootnotePending = $true
+            }
             $previousTheme = $row.Theme
+        }
+        if ($referenceFootnotePending) {
+            Write-Host ""
+            Write-Host ("{0}[{1}m{2}{0}[0m" -f $escape, $sectionColor, $referenceFootnote)
         }
     }
 

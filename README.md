@@ -125,7 +125,7 @@ The wrapper prints a visual regression summary for screenshot mismatches and mis
 baselines, including the theme, page, and variant. When regressions exist, it shows their
 timestamped diff location. Missing baselines
 appear first, followed by visual regressions; themes are ordered by target platform.
-Reference-theme equality failures also appear in the regression section, with one row per
+Reference-theme equality failures are marked `*` in the regression section, with one row per
 mismatching light/dark variant. Captured pages with reported failures that exceed the capture height
 limit are listed in warnings after the results; missing-baseline cases are not measured.
 To test the wrapper summaries and platform filters on macOS/Linux, run
@@ -140,11 +140,8 @@ This also tests the PowerShell wrapper when `pwsh` is available.
 - **Windows (PowerShell):** `$env:UPDATE_BASELINES="true"; dotnet test [filters]; Remove-Item env:UPDATE_BASELINES`
 - **Windows (Command Prompt):** `set UPDATE_BASELINES=true && dotnet test [filters] && set UPDATE_BASELINES=`
   
-🤍🖤 All tests are run for light & dark mode
-**However** to keep things reasonably quick, the dark mode test only runs if the light mode test for the same 
-control has passed. This can lead to missed issues, when both versions have _different_ problems. (If in doubt, 
-update, then delete the new dark baseline shot, and run the test again (light will no longer fail, and you can see 
-what happens in dark))
+🤍🖤 Baseline comparisons test dark mode only if light mode passes, so a light failure can hide
+dark-mode issues. Reference-theme equality comparisons check both variants even if one fails.
 
 ## AI Assistant Instructions
 

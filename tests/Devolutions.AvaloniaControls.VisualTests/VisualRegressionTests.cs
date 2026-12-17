@@ -178,13 +178,15 @@ public class VisualRegressionTests
     if (mismatches.Count > 0)
     {
       Assert.Fail(
-        string.Join(Environment.NewLine, mismatches.Select(mismatch =>
-          $"Visual regression detected for [{themeName}] {pageName} - {mismatch.Variant}. Diff saved to {mismatch.DiffDirectory}")) +
+        string.Join(Environment.NewLine, mismatches.Select(mismatch => FormatReferenceMismatch(themeName, pageName, mismatch))) +
         Environment.NewLine +
         $"[{themeName}] {pageName} is marked ↔️ (same as {referenceThemeName}) in page-catalog.jsonc, but renders differently. " +
         $"If the difference is intended, give {themeName} its own status symbol and baselines.");
     }
   }
+
+  private static string FormatReferenceMismatch(string themeName, string pageName, RenderMismatch mismatch) =>
+    $"Visual regression detected for [{themeName}] {pageName} * - {mismatch.Variant}. Diff saved to {mismatch.DiffDirectory}";
 
   // TestPage() reaches AssertRendersSameAs() only for pages the catalog marks ↔️, so that coverage
   // comes and goes with catalog statuses. These cases exercise the comparison directly and
@@ -206,6 +208,8 @@ public class VisualRegressionTests
       Assert.Equal(2, mismatches.Count);
       Assert.Contains(mismatches, m => m.Variant == ThemeVariant.Light);
       Assert.Contains(mismatches, m => m.Variant == ThemeVariant.Dark);
+      Assert.All(mismatches, mismatch =>
+        Assert.Contains($"{pageType.Name} * - {mismatch.Variant}.", FormatReferenceMismatch(themeName, pageType.Name, mismatch), StringComparison.Ordinal));
     }
     else
     {

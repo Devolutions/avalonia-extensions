@@ -310,6 +310,12 @@ print_progress
     continue
   fi
 
+  if [[ "$normalized" =~ ^No\ baseline\ found\ for\ \[([^]]+)\]\ (.*)\ -\ ([^.]+)\.\ Expected:\ (.*)\.$ ]]; then
+    row="$(printf '%s\t%s\t%s\t%s\t%s\t%s' "Missing baseline" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" "${BASH_REMATCH[4]}" "")"
+    grep -Fxq "$row" "$summary_file" || printf '%s\n' "$row" >> "$summary_file"
+    continue
+  fi
+
   if [[ "$normalized" =~ ^(Passed|Failed|Skipped)[[:space:]]+(.+)\[[^]]+\]$ ]]; then
     status_key="${BASH_REMATCH[1]}"
     test_name="${BASH_REMATCH[2]}"

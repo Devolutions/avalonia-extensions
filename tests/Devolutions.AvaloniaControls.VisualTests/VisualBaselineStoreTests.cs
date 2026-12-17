@@ -1,6 +1,7 @@
 namespace Devolutions.AvaloniaControls.VisualTests;
 
 using SkiaSharp;
+using Avalonia.Styling;
 
 public sealed class VisualBaselineStoreTests : IDisposable
 {
@@ -106,6 +107,25 @@ public sealed class VisualBaselineStoreTests : IDisposable
   {
     var store = new VisualBaselineStore(directory, "macOS");
     Assert.Equal(Path.Combine(directory, "LocalBaselines", "DevExpress", "page.png"), store.GetLocalPath("DevExpress", "page.png"));
+  }
+
+  [Theory]
+  [InlineData("MacClassic", "")]
+  [InlineData("DevExpress", "_dark")]
+  public void CapturePreflightRequiresTheAppropriateBaselineUnlessGenerating(string theme, string suffix)
+  {
+    var store = new VisualBaselineStore(directory, "macOS");
+    ThemeVariant variant = suffix == "" ? ThemeVariant.Light : ThemeVariant.Dark;
+    string baseline = store.GetComparisonPath(theme, $"Page{suffix}.png");
+
+    var failure = Assert.Throws<Xunit.Sdk.FailException>(() =>
+      VisualRegressionTests.EnsureBaselineExists(store, "Page", theme, suffix, variant, false));
+    Assert.Contains(baseline, failure.Message, StringComparison.Ordinal);
+    VisualRegressionTests.EnsureBaselineExists(store, "Page", theme, suffix, variant, true);
+
+    Directory.CreateDirectory(Path.GetDirectoryName(baseline)!);
+    File.WriteAllText(baseline, "baseline");
+    VisualRegressionTests.EnsureBaselineExists(store, "Page", theme, suffix, variant, false);
   }
 
   [Theory]

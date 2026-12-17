@@ -68,7 +68,7 @@ Pages marked "same as reference" in the catalog compare the two themes' rendered
 
 Before CI owns baseline generation, native themes always compare with tracked images; stale personal copies of those themes are ignored. Non-native themes compare only with personal images. For example, on macOS, MacClassic/LiquidGlass use tracked images, while DevExpress/WinUI/Linux use personal images.
 
-A missing image from the appropriate set fails with **Missing baseline**. A differing image fails with **Visual regression**. There is no missing-local failure for a native theme with a valid tracked image.
+A missing image from the appropriate set fails with **Missing baseline** without rendering or capturing that variant. A differing image fails with **Visual regression**. There is no missing-local failure for a native theme with a valid tracked image. Baseline updates and initialization still capture missing images; direct reference-theme comparisons still render both themes.
 
 Personal images live directly under `LocalBaselines/{Theme}/`, with no OS subdirectory. When migrating an older local tree, remove the other OS trees **before** moving your current OS's theme folders up one level: `Linux` is both an OS directory name and a theme name. Do not reuse other OS images. Each machine generates its own personal set.
 
@@ -117,11 +117,12 @@ The xUnit/VSTest filter syntax uses `&` for AND, `|` for OR and `!` for NOT.
 - `./devtest --filter EditableCombo` - shorthand for (`DisplayName~EditableCombo`).
 
 The wrapper prints a visual regression summary for screenshot mismatches and missing
-baselines, including the theme, page, and variant, with a shared diff-location hint. Missing baselines
+baselines, including the theme, page, and variant. When regressions exist, it shows their
+timestamped diff location. Missing baselines
 appear first, followed by visual regressions; themes are ordered by target platform.
 Reference-theme equality failures also appear in the regression section, with one row per
-mismatching light/dark variant. Pages with reported failures that exceed the capture height
-limit are listed in warnings after the results.
+mismatching light/dark variant. Captured pages with reported failures that exceed the capture height
+limit are listed in warnings after the results; missing-baseline cases are not measured.
 To test the wrapper summaries on macOS/Linux, run
 `python3 -m unittest discover -s scripts/tests -p 'test_visual_summary.py'`.
 This also tests the PowerShell wrapper when `pwsh` is available.

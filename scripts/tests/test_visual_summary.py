@@ -29,7 +29,7 @@ class VisualSummaryTests(unittest.TestCase):
             output = directory / "output"
             failures = [
                 line + " Run ./devtest visual --update-baselines to generate personal baselines."
-                if line.startswith("No baseline found for ") else line
+                if line.startswith("No baseline found for ") and "Saved screenshot to " in line else line
                 for line in failures
             ]
             output.write_text(
@@ -110,6 +110,34 @@ class VisualSummaryTests(unittest.TestCase):
                         self.assertIn(present, output)
                     self.assertNotIn(absent, output)
                     self.assertNotIn("exceeds the maximal capture height", output)
+
+    def test_missing_baseline_without_capture_is_reported(self):
+        failures = [
+            "No baseline found for [Linux] ZPage - Light. Expected: missing baseline.png.",
+            "No baseline found for [MacClassic] APage - Dark. Expected: another baseline.png.",
+        ]
+        for wrapper in self.wrappers():
+            with self.subTest(wrapper=wrapper[0]):
+                output = self.run_wrapper(wrapper, failures + failures[:1])
+                self.assertIn("\nMissing baseline\n", output)
+                self.assertNotIn("\nVisual regression\n", output)
+                self.assertEqual(
+                    [("MacClassic", "APage"), ("Linux", "ZPage")],
+                    re.findall(r"^\[([^]]+)\]\s+(\S+)", output, re.MULTILINE),
+                )
+                self.assertNotIn("Diffs are saved under", output)
+                self.assertNotIn("exceeds the maximal capture height", output)
+
+    def test_multiple_diff_locations_and_windows_paths(self):
+        failures = [
+            r"Visual regression detected for [Linux] APage - Light. Diff saved to C:\Screenshots\Test-Diffs\2026-12-16__18-02\Linux",
+            "Visual regression detected for [MacClassic] BPage - Light. Diff saved to /Screenshots/Test-Diffs/2026-12-16__18-03/MacClassic",
+        ]
+        for wrapper in self.wrappers():
+            with self.subTest(wrapper=wrapper[0]):
+                output = self.run_wrapper(wrapper, failures)
+                self.assertIn(r"Diffs are saved under C:\Screenshots\Test-Diffs\2026-12-16__18-02", output)
+                self.assertIn("Diffs are saved under /Screenshots/Test-Diffs/2026-12-16__18-03", output)
 
 
 if __name__ == "__main__":

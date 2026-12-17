@@ -432,6 +432,12 @@ $nextFlowerTick = [DateTime]::UtcNow.AddMilliseconds(350)
         return
     }
 
+    if ($normalized -match '^No baseline found for \[([^\]]+)\] (.*) - ([^.]+)\. Expected: (.*)\.$') {
+        $row = "Missing baseline`t$($Matches[1])`t$($Matches[2])`t$($Matches[3])`t$($Matches[4])`t"
+        [void]$summaryRows.Add($row)
+        return
+    }
+
     if ($normalized -match '^(Passed|Failed|Skipped)\s+(.+)\[[^\]]+\]$') {
         $status = $Matches[1]
         $testName = $Matches[2].TrimEnd()

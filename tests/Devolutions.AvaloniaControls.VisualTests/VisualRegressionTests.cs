@@ -89,20 +89,64 @@ public class VisualRegressionTests
   public void TestPage(Type pageType, string themeName, Type? viewModelType, string? sameAsThemeName)
   {
     string pageName = pageType.Name;
-    // Ensure directories exist
-    Directory.CreateDirectory(TestResultsDirectory);
-
-    if (sameAsThemeName != null && Environment.GetEnvironmentVariable("INITIALIZE_LOCAL_BASELINES") != "true")
+    bool initializeLocal = Environment.GetEnvironmentVariable("INITIALIZE_LOCAL_BASELINES") == "true";
+    if (sameAsThemeName != null && !initializeLocal)
     {
       AssertRendersSameAs(pageType, viewModelType, pageName, themeName, sameAsThemeName);
       return;
     }
 
+    bool generatingBaselines = initializeLocal || Environment.GetEnvironmentVariable("UPDATE_BASELINES") == "true";
+    EnsureBaselineExists(Baselines, pageName, themeName, "", ThemeVariant.Light, generatingBaselines);
+
     RunThemeCapture(pageType, viewModelType, CreateTheme(themeName), window =>
     {
-      CaptureAndCompare(window, pageName, themeName, "", ThemeVariant.Light);
-      CaptureAndCompare(window, pageName, themeName, "_dark", ThemeVariant.Dark);
+      CaptureAndCompare(window, pageName, themeName, "", ThemeVariant.Light, generatingBaselines);
+      CaptureAndCompare(window, pageName, themeName, "_dark", ThemeVariant.Dark, generatingBaselines);
     });
+  }
+
+  [System.Diagnostics.StackTraceHidden]
+  internal static void EnsureBaselineExists(
+    VisualBaselineStore baselines, string pageName, string themeName, string suffix, ThemeVariant variant, bool generatingBaselines)
+  {
+    if (!generatingBaselines)
+    {
+      string baselinePath = baselines.GetComparisonPath(themeName, $"{pageName}{suffix}.png");
+      if (!File.Exists(baselinePath))
+      {
+        Assert.Fail($"No baseline found for [{themeName}] {pageName} - {variant}. Expected: {baselinePath}.");
+      }
+    }
+  }
+
+  [AvaloniaFact]
+  public void MissingBaselineFailsBeforePageConstruction()
+  {
+    Exception? failure = Record.Exception(() => TestPage(typeof(MissingBaselinePreflightProbe), "MacClassic", null, null));
+    if (Environment.GetEnvironmentVariable("UPDATE_BASELINES") == "true" ||
+        Environment.GetEnvironmentVariable("INITIALIZE_LOCAL_BASELINES") == "true")
+    {
+      Assert.IsType<System.Reflection.TargetInvocationException>(failure);
+    }
+    else
+    {
+      var missingBaseline = Assert.IsType<Xunit.Sdk.FailException>(failure);
+      Assert.Contains("No baseline found for [MacClassic] MissingBaselinePreflightProbe - Light.", missingBaseline.Message, StringComparison.Ordinal);
+    }
+  }
+
+  [AvaloniaFact]
+  public void ReferenceComparisonDoesNotRequireBaseline()
+  {
+    var failure = Assert.Throws<System.Reflection.TargetInvocationException>(() =>
+      TestPage(typeof(MissingBaselinePreflightProbe), "MacClassic", null, "MacClassic"));
+    Assert.IsType<InvalidOperationException>(failure.InnerException);
+  }
+
+  public sealed class MissingBaselinePreflightProbe : Control
+  {
+    public MissingBaselinePreflightProbe() => throw new InvalidOperationException("The page was constructed.");
   }
 
   private static Theme CreateTheme(string themeName) => themeName switch
@@ -286,8 +330,10 @@ public class VisualRegressionTests
   }
 
   [System.Diagnostics.StackTraceHidden]
-  private static void CaptureAndCompare(Window window, string pageName, string themeName, string suffix, ThemeVariant variant)
+  private static void CaptureAndCompare(
+    Window window, string pageName, string themeName, string suffix, ThemeVariant variant, bool generatingBaselines)
   {
+    EnsureBaselineExists(Baselines, pageName, themeName, suffix, variant, generatingBaselines);
     using WriteableBitmap bitmap = CaptureVariant(window, variant, out double? cappedDesiredHeight);
 
     // Save and Compare

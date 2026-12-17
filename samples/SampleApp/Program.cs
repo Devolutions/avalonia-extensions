@@ -18,6 +18,10 @@ internal class Program
   {
     AppBuilder builder = AppBuilder.Configure<App>().UsePlatformDetect();
 
+#if DEBUG
+    builder = builder.WithDeveloperTools();
+#endif
+
     // Routes file pickers through Avalonia's managed dialogs, which are the ones our themes style via
     // ManagedFileChooser.axaml. Without this, Windows and macOS would use their native dialogs and that
     // styling could never be inspected here (see the "File Chooser" page under Experiments).

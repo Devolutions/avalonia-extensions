@@ -61,6 +61,8 @@ preset_token=""
 preset_project=""
 update_baselines=0
 initialize_local_baselines=0
+platform=""
+has_platform_arg=0
 
 if [[ $# -gt 0 && ( "$1" == "--update-baselines" || "$1" == "--initialize-local-baselines" ) ]]; then
   if [[ "$1" == "--update-baselines" ]]; then update_baselines=1; else initialize_local_baselines=1; fi
@@ -85,6 +87,24 @@ while [[ $# -gt 0 ]]; do
     --initialize-local-baselines)
       initialize_local_baselines=1
       shift
+      ;;
+    --platform|--platform=*)
+      if [[ "$has_platform_arg" -eq 1 ]]; then
+        printf '%s\n' "Specify --platform only once." >&2
+        exit 1
+      fi
+      has_platform_arg=1
+      if [[ "$1" == "--platform" ]]; then
+        if [[ $# -lt 2 || "$2" == --* ]]; then
+          printf '%s\n' "--platform requires win, mac, or linux." >&2
+          exit 1
+        fi
+        platform="$2"
+        shift 2
+      else
+        platform="${1#--platform=}"
+        shift
+      fi
       ;;
     --filter)
       has_filter_arg=1
@@ -130,6 +150,25 @@ fi
 if [[ "$has_filter_arg" -eq 1 && ( -n "$preset_project" || -n "$preset_filter" ) ]]; then
   printf '%s\n' "Cannot combine preset '$preset_token' with an explicit --filter. Use one or the other." >&2
   exit 1
+fi
+
+if [[ "$has_platform_arg" -eq 1 ]]; then
+  if [[ "$preset_token" != "visual" ]]; then
+    printf '%s\n' "--platform requires the visual preset." >&2
+    exit 1
+  fi
+  # Match the theme argument, not page/reference names; MSBuild requires encoded commas and quotes.
+  case "$(printf '%s' "$platform" | tr '[:upper:]' '[:lower:]')" in
+    win) theme_filter='DisplayName~%2C themeName: %22DevExpress%22|DisplayName~%2C themeName: %22WinUiClassic%22|DisplayName~%2C themeName: %22WinUiMica%22' ;;
+    mac) theme_filter='DisplayName~%2C themeName: %22MacClassic%22|DisplayName~%2C themeName: %22LiquidGlass%22' ;;
+    linux) theme_filter='DisplayName~%2C themeName: %22Linux%22' ;;
+    *)
+      printf '%s\n' "Unknown platform '$platform'. Use win, mac, or linux." >&2
+      exit 1
+      ;;
+  esac
+  dotnet_args+=("--filter" "FullyQualifiedName~VisualRegressionTests.TestPage&($theme_filter)")
+  has_filter_arg=1
 fi
 
 if [[ -n "$preset_filter" ]]; then
@@ -306,6 +345,12 @@ print_progress
   if [[ "$normalized" =~ ^No\ baseline\ found\ for\ \[([^]]+)\]\ (.*)\ -\ ([^.]+)\.(\ DesiredH=([0-9]+(\.[0-9]+)?)\.)?(\ Expected:\ .*\.)?\ Saved\ screenshot\ to\ (.+\.png)(\.\ Run\ \./devtest\ visual\ --update-baselines\ to\ generate\ personal\ baselines\.)?$ ]]; then
     capped_desired_height="${BASH_REMATCH[5]}"
     row="$(printf '%s\t%s\t%s\t%s\t%s\t%s' "Missing baseline" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" "${BASH_REMATCH[8]}" "$capped_desired_height")"
+    grep -Fxq "$row" "$summary_file" || printf '%s\n' "$row" >> "$summary_file"
+    continue
+  fi
+
+  if [[ "$normalized" =~ ^No\ baseline\ found\ for\ \[([^]]+)\]\ (.*)\ -\ ([^.]+)\.\ Expected:\ (.*)\.$ ]]; then
+    row="$(printf '%s\t%s\t%s\t%s\t%s\t%s' "Missing baseline" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" "${BASH_REMATCH[4]}" "")"
     grep -Fxq "$row" "$summary_file" || printf '%s\n' "$row" >> "$summary_file"
     continue
   fi
@@ -602,10 +647,84 @@ fi
 if [[ -s "$summary_file" ]]; then
   printf '\n%s\n' "________________________________________________________________________________"
   printf '\033[33;1m%s\033[0m\n' "Visual regression summary"
-  printf '\033[33;1m%-22s %-14s %-34s %-10s %-8s %s\033[0m\n' "Status" "Theme" "Page" "Variant" "DesiredH" "Path"
-  while IFS=$'\t' read -r status theme page variant path capped_desired_height; do
-    printf '\033[33;1m%-22s %-14s %-34s %-10s %-8s %s\033[0m\n' "$status" "[$theme]" "$page" "$variant" "${capped_desired_height:-}" "$path"
-  done < "$summary_file"
+  if ! diff_directories="$(
+    awk -F '\t' '
+      $1 == "Visual regression" {
+        path = $5
+        if (match(path, /[\/\\]Test-Diffs[\/\\][^\/\\]+/)) {
+          path = substr(path, 1, RSTART + RLENGTH - 1)
+        }
+        print path
+      }
+    ' "$summary_file" | LC_ALL=C sort -u
+  )"; then
+    printf 'Failed to collect visual diff locations.\n' >&2
+    exit 1
+  fi
+  if [[ -n "$diff_directories" ]]; then
+    printf '\n'
+    while IFS= read -r diff_directory; do
+      printf 'Diffs are saved under %s\n' "$diff_directory"
+    done <<< "$diff_directories"
+  fi
+  for summary_status in "Missing baseline" "Visual regression"; do
+    if ! grep -Fq "${summary_status}"$'\t' "$summary_file"; then
+      continue
+    fi
+    if ! sorted_rows="$(
+      awk -F '\t' -v status="$summary_status" '
+        BEGIN {
+          order["DevExpress"] = "01"; order["WinUiClassic"] = "02"; order["WinUiMica"] = "03"
+          order["MacClassic"] = "04"; order["LiquidGlass"] = "05"; order["Linux"] = "06"
+        }
+        $1 == status {
+          print (($2 in order) ? order[$2] : "99") "\t" $0
+        }
+      ' "$summary_file" | LC_ALL=C sort -t $'\t' -k1,1 -k3,3 -k4,4 -k5,5 -k6,6 -k7,7 | cut -f2-
+    )"; then
+      printf 'Failed to sort visual regression summary.\n' >&2
+      exit 1
+    fi
+    if [[ "$summary_status" == "Missing baseline" ]]; then
+      section_heading="Missing Baselines"
+      section_color="38;2;173;216;230;1"
+    else
+      section_heading="Visual Regressions"
+      section_color="33;1"
+    fi
+    underline="$(printf '%*s' "${#section_heading}" '' | tr ' ' '-')"
+    printf '\n\033[%sm%s\033[0m\n\033[%sm%s\033[0m\n' "$section_color" "$section_heading" "$section_color" "$underline"
+    printf '\033[%sm%-14s %-34s %s\033[0m\n' "$section_color" "Theme" "Page" "Variant"
+    previous_theme=""
+    reference_footnote_pending=0
+    while IFS=$'\t' read -r status theme page variant path capped_desired_height; do
+      if [[ -n "$previous_theme" && "$theme" != "$previous_theme" ]]; then
+        if [[ "$reference_footnote_pending" -eq 1 ]]; then
+          printf '\n\033[%sm%s\033[0m\n' "$section_color" "* Pages where WinUiClassic should be identical to WinUiMica are directly compared against WinUiMica renderings, not stored baselines."
+          reference_footnote_pending=0
+        fi
+        printf '\n'
+      fi
+      printf '\033[%sm%-14s %-34s %s\033[0m\n' "$section_color" "[$theme]" "$page" "$variant"
+      if [[ "$status" == "Visual regression" && "$theme" == "WinUiClassic" && "$page" == *" *" ]]; then
+        reference_footnote_pending=1
+      fi
+      previous_theme="$theme"
+    done <<< "$sorted_rows"
+    if [[ "$reference_footnote_pending" -eq 1 ]]; then
+      printf '\n\033[%sm%s\033[0m\n' "$section_color" "* Pages where WinUiClassic should be identical to WinUiMica are directly compared against WinUiMica renderings, not stored baselines."
+    fi
+  done
+  if ! capped_pages="$(awk -F '\t' 'NF >= 6 && $6 != "" { print $3 }' "$summary_file" | LC_ALL=C sort -u)"; then
+    printf 'Failed to collect visual capture height warnings.\n' >&2
+    exit 1
+  fi
+  if [[ -n "$capped_pages" ]]; then
+    printf '\n'
+    while IFS= read -r page; do
+      printf '\033[33;1mPage %s exceeds the maximal capture height of 3000 units - some differences may be hidden.\033[0m\n' "$page"
+    done <<< "$capped_pages"
+  fi
   printf '%s\n\n' "________________________________________________________________________________"
 fi
 

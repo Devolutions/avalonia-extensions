@@ -68,7 +68,7 @@ Pages marked "same as reference" in the catalog compare the two themes' rendered
 
 Before CI owns baseline generation, native themes always compare with tracked images; stale personal copies of those themes are ignored. Non-native themes compare only with personal images. For example, on macOS, MacClassic/LiquidGlass use tracked images, while DevExpress/WinUI/Linux use personal images.
 
-A missing image from the appropriate set fails with **Missing baseline**. A differing image fails with **Visual regression**. There is no missing-local failure for a native theme with a valid tracked image.
+A missing image from the appropriate set fails with **Missing baseline** without rendering or capturing that variant. A differing image fails with **Visual regression**. There is no missing-local failure for a native theme with a valid tracked image. Baseline updates and initialization still capture missing images; direct reference-theme comparisons still render both themes.
 
 Personal images live directly under `LocalBaselines/{Theme}/`, with no OS subdirectory. When migrating an older local tree, remove the other OS trees **before** moving your current OS's theme folders up one level: `Linux` is both an OS directory name and a theme name. Do not reuse other OS images. Each machine generates its own personal set.
 
@@ -112,14 +112,25 @@ The xUnit/VSTest filter syntax uses `&` for AND, `|` for OR and `!` for NOT.
 🆕 **Shorthand command & cleaner output:**
 - `./devtest` (macOS/Linux/Git Bash) or `.\devtest` (Windows PowerShell/CMD) - runs all tests with a succinct summary.
 - `./devtest visual` - runs all tests in `Devolutions.AvaloniaControls.VisualTests`.
+- `./devtest visual --platform win` - runs visual page tests for DevExpress, WinUiClassic, and WinUiMica. Use `mac` for MacClassic/LiquidGlass or `linux` for Linux/Yaru, regardless of the host OS.
 - `./devtest nonvisual` - runs all tests in `Devolutions.AvaloniaControls.Tests`.
 - `./devtest functional` - alias for `nonvisual`.
 - `./devtest --filter EditableCombo` - shorthand for (`DisplayName~EditableCombo`).
 
+`--platform` requires the `visual` preset and cannot be combined with an explicit `--filter`.
+It also limits which themes are selected when updating or initializing baselines; the baseline
+approval and native/personal routing rules above still apply.
+
 The wrapper prints a visual regression summary for screenshot mismatches and missing
-baselines, including the theme, page, variant, and output path.
-Reference-theme equality failures also appear in this table, with one row per
-mismatching light/dark variant.
+baselines, including the theme, page, and variant. When regressions exist, it shows their
+timestamped diff location. Missing baselines
+appear first, followed by visual regressions; themes are ordered by target platform.
+Reference-theme equality failures are marked `*` in the regression section, with one row per
+mismatching light/dark variant. Captured pages with reported failures that exceed the capture height
+limit are listed in warnings after the results; missing-baseline cases are not measured.
+To test the wrapper summaries and platform filters on macOS/Linux, run
+`python3 -m unittest discover -s scripts/tests -p 'test_visual_summary.py'`.
+This also tests the PowerShell wrapper when `pwsh` is available.
 
 **Updating baseline screenshots** when changes are intentional:
 - `./devtest visual --initialize-local-baselines` - captures non-native personal images without comparisons; asks before overwriting a non-empty personal set.
@@ -129,11 +140,8 @@ mismatching light/dark variant.
 - **Windows (PowerShell):** `$env:UPDATE_BASELINES="true"; dotnet test [filters]; Remove-Item env:UPDATE_BASELINES`
 - **Windows (Command Prompt):** `set UPDATE_BASELINES=true && dotnet test [filters] && set UPDATE_BASELINES=`
   
-🤍🖤 All tests are run for light & dark mode
-**However** to keep things reasonably quick, the dark mode test only runs if the light mode test for the same 
-control has passed. This can lead to missed issues, when both versions have _different_ problems. (If in doubt, 
-update, then delete the new dark baseline shot, and run the test again (light will no longer fail, and you can see 
-what happens in dark))
+🤍🖤 Baseline comparisons test dark mode only if light mode passes, so a light failure can hide
+dark-mode issues. Reference-theme equality comparisons check both variants even if one fails.
 
 ## AI Assistant Instructions
 

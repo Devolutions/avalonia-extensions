@@ -125,6 +125,8 @@ $presetToken = $null
 $presetProject = $null
 $updateBaselines = $false
 $initializeLocalBaselines = $false
+$platform = $null
+$hasPlatformArg = $false
 if ($args.Count -gt 0 -and $args[0] -in @("--update-baselines", "--initialize-local-baselines")) {
     $updateBaselines = $args[0] -eq "--update-baselines"
     $initializeLocalBaselines = $args[0] -eq "--initialize-local-baselines"
@@ -156,6 +158,25 @@ for ($index = 0; $index -lt $args.Count; ) {
     if ($current -eq "--initialize-local-baselines") {
         $initializeLocalBaselines = $true
         $index += 1
+        continue
+    }
+
+    if ($current -eq "--platform" -or $current.StartsWith("--platform=")) {
+        if ($hasPlatformArg) {
+            throw "Specify --platform only once."
+        }
+        $hasPlatformArg = $true
+        if ($current -eq "--platform") {
+            if ($index + 1 -ge $args.Count -or $args[$index + 1].StartsWith("--")) {
+                throw "--platform requires win, mac, or linux."
+            }
+            $platform = $args[$index + 1]
+            $index += 2
+        }
+        else {
+            $platform = $current.Substring(11)
+            $index += 1
+        }
         continue
     }
 
@@ -212,6 +233,22 @@ if ($updateBaselines -and $initializeLocalBaselines) {
 
 if ($hasFilterArg -and ($null -ne $presetProject -or -not [string]::IsNullOrEmpty($presetFilter))) {
     throw "Cannot combine preset '$presetToken' with an explicit --filter. Use one or the other."
+}
+
+if ($hasPlatformArg) {
+    if ($presetToken -ne "visual") {
+        throw "--platform requires the visual preset."
+    }
+    # Match the theme argument, not page/reference names; MSBuild requires encoded commas and quotes.
+    $themeFilter = switch ($platform.ToLowerInvariant()) {
+        "win" { 'DisplayName~%2C themeName: %22DevExpress%22|DisplayName~%2C themeName: %22WinUiClassic%22|DisplayName~%2C themeName: %22WinUiMica%22' }
+        "mac" { 'DisplayName~%2C themeName: %22MacClassic%22|DisplayName~%2C themeName: %22LiquidGlass%22' }
+        "linux" { 'DisplayName~%2C themeName: %22Linux%22' }
+        default { throw "Unknown platform '$platform'. Use win, mac, or linux." }
+    }
+    $dotnetArgs.Add("--filter")
+    $dotnetArgs.Add("FullyQualifiedName~VisualRegressionTests.TestPage&($themeFilter)")
+    $hasFilterArg = $true
 }
 
 if (-not [string]::IsNullOrEmpty($presetFilter)) {
@@ -428,6 +465,12 @@ $nextFlowerTick = [DateTime]::UtcNow.AddMilliseconds(350)
     if ($normalized -match '^No baseline found for \[([^\]]+)\] (.*) - ([^.]+)\.(?: DesiredH=([0-9]+(?:\.[0-9]+)?)\.)?(?: Expected: .*\.)? Saved screenshot to (.+\.png)(?:\. Run \./devtest visual --update-baselines to generate personal baselines\.)?$') {
         $cappedHeight = if ($Matches.Count -gt 4) { $Matches[4] } else { "" }
         $row = "Missing baseline`t$($Matches[1])`t$($Matches[2])`t$($Matches[3])`t$($Matches[5])`t$cappedHeight"
+        [void]$summaryRows.Add($row)
+        return
+    }
+
+    if ($normalized -match '^No baseline found for \[([^\]]+)\] (.*) - ([^.]+)\. Expected: (.*)\.$') {
+        $row = "Missing baseline`t$($Matches[1])`t$($Matches[2])`t$($Matches[3])`t$($Matches[4])`t"
         [void]$summaryRows.Add($row)
         return
     }
@@ -661,11 +704,74 @@ if ($summaryRows.Count -gt 0) {
     Write-Host ""
     Write-Host "________________________________________________________________________________"
     Write-Host "Visual regression summary" -ForegroundColor Yellow
-    Write-Host ("{0,-22} {1,-14} {2,-34} {3,-10} {4,-8} {5}" -f "Status", "Theme", "Page", "Variant", "DesiredH", "Path") -ForegroundColor Yellow
-
-    foreach ($row in $summaryRows) {
+    $themeOrder = @("DevExpress", "WinUiClassic", "WinUiMica", "MacClassic", "LiquidGlass", "Linux")
+    $sortedRows = foreach ($row in $summaryRows) {
         $parts = $row -split "`t", 6
-        Write-Host ("{0,-22} {1,-14} {2,-34} {3,-10} {4,-8} {5}" -f $parts[0], "[$($parts[1])]", $parts[2], $parts[3], $parts[5], $parts[4]) -ForegroundColor Yellow
+        $themeIndex = [Array]::IndexOf($themeOrder, $parts[1])
+        if ($themeIndex -lt 0) { $themeIndex = $themeOrder.Count }
+        [PSCustomObject]@{
+            Status = $parts[0]
+            Theme = $parts[1]
+            ThemeIndex = $themeIndex
+            Page = $parts[2]
+            Variant = $parts[3]
+            Path = $parts[4]
+            DesiredHeight = $parts[5]
+        }
+    }
+
+    $diffDirectories = @($sortedRows | Where-Object { $_.Status -eq "Visual regression" } | ForEach-Object {
+        if ($_.Path -match '^(.*[\\/]Test-Diffs[\\/][^\\/]+)(?:[\\/]|$)') { $Matches[1] }
+        else { $_.Path }
+    } | Sort-Object -Unique)
+    if ($diffDirectories.Count -gt 0) {
+        Write-Host ""
+        foreach ($diffDirectory in $diffDirectories) {
+            Write-Host "Diffs are saved under $diffDirectory"
+        }
+    }
+
+    foreach ($summaryStatus in @("Missing baseline", "Visual regression")) {
+        $sectionRows = @($sortedRows | Where-Object { $_.Status -eq $summaryStatus } |
+            Sort-Object ThemeIndex, Theme, Page, Variant, Path, DesiredHeight)
+        if ($sectionRows.Count -eq 0) { continue }
+        $sectionHeading = if ($summaryStatus -eq "Missing baseline") { "Missing Baselines" } else { "Visual Regressions" }
+        $sectionColor = if ($summaryStatus -eq "Missing baseline") { "38;2;173;216;230;1" } else { "33;1" }
+        Write-Host ""
+        Write-Host ("{0}[{1}m{2}{0}[0m" -f $escape, $sectionColor, $sectionHeading)
+        Write-Host ("{0}[{1}m{2}{0}[0m" -f $escape, $sectionColor, ("-" * $sectionHeading.Length))
+        Write-Host ("{0}[{1}m{2,-14} {3,-34} {4}{0}[0m" -f $escape, $sectionColor, "Theme", "Page", "Variant")
+        $previousTheme = $null
+        $referenceFootnotePending = $false
+        $referenceFootnote = "* Pages where WinUiClassic should be identical to WinUiMica are directly compared against WinUiMica renderings, not stored baselines."
+        foreach ($row in $sectionRows) {
+            if ($null -ne $previousTheme -and $row.Theme -cne $previousTheme) {
+                if ($referenceFootnotePending) {
+                    Write-Host ""
+                    Write-Host ("{0}[{1}m{2}{0}[0m" -f $escape, $sectionColor, $referenceFootnote)
+                    $referenceFootnotePending = $false
+                }
+                Write-Host ""
+            }
+            Write-Host ("{0}[{1}m{2,-14} {3,-34} {4}{0}[0m" -f $escape, $sectionColor, "[$($row.Theme)]", $row.Page, $row.Variant)
+            if ($row.Status -eq "Visual regression" -and $row.Theme -ceq "WinUiClassic" -and $row.Page.EndsWith(" *")) {
+                $referenceFootnotePending = $true
+            }
+            $previousTheme = $row.Theme
+        }
+        if ($referenceFootnotePending) {
+            Write-Host ""
+            Write-Host ("{0}[{1}m{2}{0}[0m" -f $escape, $sectionColor, $referenceFootnote)
+        }
+    }
+
+    $cappedPages = @($sortedRows | Where-Object { -not [string]::IsNullOrEmpty($_.DesiredHeight) } |
+        Select-Object -ExpandProperty Page -Unique | Sort-Object)
+    if ($cappedPages.Count -gt 0) {
+        Write-Host ""
+        foreach ($page in $cappedPages) {
+            Write-Host "Page $page exceeds the maximal capture height of 3000 units - some differences may be hidden." -ForegroundColor Yellow
+        }
     }
 
     Write-Host "________________________________________________________________________________"

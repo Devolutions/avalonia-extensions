@@ -20,6 +20,7 @@ using SampleApp.PageCatalog;
 public class VisualRegressionTests
 {
   private const double DefaultCaptureWidth = 1200;
+  // Keep the capture-height warnings in scripts/test.sh and scripts/test.ps1 in sync.
   private const double MaxCaptureHeight = 3000;
   private const double CaptureHeightSlack = 1;
   private const double ResizeEpsilon = 0.5;
@@ -88,20 +89,64 @@ public class VisualRegressionTests
   public void TestPage(Type pageType, string themeName, Type? viewModelType, string? sameAsThemeName)
   {
     string pageName = pageType.Name;
-    // Ensure directories exist
-    Directory.CreateDirectory(TestResultsDirectory);
-
-    if (sameAsThemeName != null && Environment.GetEnvironmentVariable("INITIALIZE_LOCAL_BASELINES") != "true")
+    bool initializeLocal = Environment.GetEnvironmentVariable("INITIALIZE_LOCAL_BASELINES") == "true";
+    if (sameAsThemeName != null && !initializeLocal)
     {
       AssertRendersSameAs(pageType, viewModelType, pageName, themeName, sameAsThemeName);
       return;
     }
 
+    bool generatingBaselines = initializeLocal || Environment.GetEnvironmentVariable("UPDATE_BASELINES") == "true";
+    EnsureBaselineExists(Baselines, pageName, themeName, "", ThemeVariant.Light, generatingBaselines);
+
     RunThemeCapture(pageType, viewModelType, CreateTheme(themeName), window =>
     {
-      CaptureAndCompare(window, pageName, themeName, "", ThemeVariant.Light);
-      CaptureAndCompare(window, pageName, themeName, "_dark", ThemeVariant.Dark);
+      CaptureAndCompare(window, pageName, themeName, "", ThemeVariant.Light, generatingBaselines);
+      CaptureAndCompare(window, pageName, themeName, "_dark", ThemeVariant.Dark, generatingBaselines);
     });
+  }
+
+  [System.Diagnostics.StackTraceHidden]
+  internal static void EnsureBaselineExists(
+    VisualBaselineStore baselines, string pageName, string themeName, string suffix, ThemeVariant variant, bool generatingBaselines)
+  {
+    if (!generatingBaselines)
+    {
+      string baselinePath = baselines.GetComparisonPath(themeName, $"{pageName}{suffix}.png");
+      if (!File.Exists(baselinePath))
+      {
+        Assert.Fail($"No baseline found for [{themeName}] {pageName} - {variant}. Expected: {baselinePath}.");
+      }
+    }
+  }
+
+  [AvaloniaFact]
+  public void MissingBaselineFailsBeforePageConstruction()
+  {
+    Exception? failure = Record.Exception(() => TestPage(typeof(MissingBaselinePreflightProbe), "MacClassic", null, null));
+    if (Environment.GetEnvironmentVariable("UPDATE_BASELINES") == "true" ||
+        Environment.GetEnvironmentVariable("INITIALIZE_LOCAL_BASELINES") == "true")
+    {
+      Assert.IsType<System.Reflection.TargetInvocationException>(failure);
+    }
+    else
+    {
+      var missingBaseline = Assert.IsType<Xunit.Sdk.FailException>(failure);
+      Assert.Contains("No baseline found for [MacClassic] MissingBaselinePreflightProbe - Light.", missingBaseline.Message, StringComparison.Ordinal);
+    }
+  }
+
+  [AvaloniaFact]
+  public void ReferenceComparisonDoesNotRequireBaseline()
+  {
+    var failure = Assert.Throws<System.Reflection.TargetInvocationException>(() =>
+      TestPage(typeof(MissingBaselinePreflightProbe), "MacClassic", null, "MacClassic"));
+    Assert.IsType<InvalidOperationException>(failure.InnerException);
+  }
+
+  public sealed class MissingBaselinePreflightProbe : Control
+  {
+    public MissingBaselinePreflightProbe() => throw new InvalidOperationException("The page was constructed.");
   }
 
   private static Theme CreateTheme(string themeName) => themeName switch
@@ -133,13 +178,15 @@ public class VisualRegressionTests
     if (mismatches.Count > 0)
     {
       Assert.Fail(
-        string.Join(Environment.NewLine, mismatches.Select(mismatch =>
-          $"Visual regression detected for [{themeName}] {pageName} - {mismatch.Variant}. Diff saved to {mismatch.DiffDirectory}")) +
+        string.Join(Environment.NewLine, mismatches.Select(mismatch => FormatReferenceMismatch(themeName, pageName, mismatch))) +
         Environment.NewLine +
         $"[{themeName}] {pageName} is marked ↔️ (same as {referenceThemeName}) in page-catalog.jsonc, but renders differently. " +
         $"If the difference is intended, give {themeName} its own status symbol and baselines.");
     }
   }
+
+  private static string FormatReferenceMismatch(string themeName, string pageName, RenderMismatch mismatch) =>
+    $"Visual regression detected for [{themeName}] {pageName} * - {mismatch.Variant}. Diff saved to {mismatch.DiffDirectory}";
 
   // TestPage() reaches AssertRendersSameAs() only for pages the catalog marks ↔️, so that coverage
   // comes and goes with catalog statuses. These cases exercise the comparison directly and
@@ -161,6 +208,8 @@ public class VisualRegressionTests
       Assert.Equal(2, mismatches.Count);
       Assert.Contains(mismatches, m => m.Variant == ThemeVariant.Light);
       Assert.Contains(mismatches, m => m.Variant == ThemeVariant.Dark);
+      Assert.All(mismatches, mismatch =>
+        Assert.Contains($"{pageType.Name} * - {mismatch.Variant}.", FormatReferenceMismatch(themeName, pageType.Name, mismatch), StringComparison.Ordinal));
     }
     else
     {
@@ -285,8 +334,10 @@ public class VisualRegressionTests
   }
 
   [System.Diagnostics.StackTraceHidden]
-  private static void CaptureAndCompare(Window window, string pageName, string themeName, string suffix, ThemeVariant variant)
+  private static void CaptureAndCompare(
+    Window window, string pageName, string themeName, string suffix, ThemeVariant variant, bool generatingBaselines)
   {
+    EnsureBaselineExists(Baselines, pageName, themeName, suffix, variant, generatingBaselines);
     using WriteableBitmap bitmap = CaptureVariant(window, variant, out double? cappedDesiredHeight);
 
     // Save and Compare

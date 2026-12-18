@@ -62,20 +62,20 @@ Only screenshots from a theme's target platform are canonical and required in PR
 | MacClassic, LiquidGlass | macOS |
 | Linux/Yaru | Linux |
 
-Cross-platform screenshots are a local developer convenience, not required PR coverage. In particular, Windows WinUI changes do **not** require macOS or Linux baseline images. Adding a new control still requires appropriate target-platform visual coverage.
+Cross-platform screenshots are a local developer convenience, not required PR coverage. For example, Windows WinUI changes do **not** require macOS or Linux baseline images, only the appropriate target-platform visual coverage.
 
-Pages marked "same as reference" in the catalog compare the two themes' rendered output directly instead of storing a separate PNG for the delegating variant.
+Variant pages (WinUIClassic or LiquidGlass) marked "same as reference" in the catalog compare the two themes' rendered output directly instead of storing a separate PNG for the delegating variant.
 
-Before CI owns baseline generation, native themes always compare with tracked images; stale personal copies of those themes are ignored. Non-native themes compare only with personal images. For example, on macOS, MacClassic/LiquidGlass use tracked images, while DevExpress/WinUI/Linux use personal images.
+Before CI owns baseline generation, native themes always compare with tracked images; stale personal copies of those themes are ignored. Non-native themes compare only with personal images.
 
-A missing image from the appropriate set fails with **Missing baseline** without rendering or capturing that variant. A differing image fails with **Visual regression**. There is no missing-local failure for a native theme with a valid tracked image. Baseline updates and initialization still capture missing images; direct reference-theme comparisons still render both themes.
+A missing image from the appropriate set fails with **Missing baseline** without rendering or capturing that variant. A differing image fails with **Visual regression**. There is no missing-local failure for a native theme with a valid tracked image. 
 
 Personal images live directly under `LocalBaselines/{Theme}/`, with no OS subdirectory. When migrating an older local tree, remove the other OS trees **before** moving your current OS's theme folders up one level: `Linux` is both an OS directory name and a theme name. Do not reuse other OS images. Each machine generates its own personal set.
 
 **Baseline approval:** Never create or update tracked or personal baselines for
 unfinished styling. They preserve an approved, working appearance against
 unintended changes, not intermediate development states. Capture a control's
-baselines only after the user approves its appearance and asks to mark it done.
+baselines only after the its appearanced and the control marked done.
 During development, keep the control in progress and use functional tests and
 temporary inspection screenshots instead.
 

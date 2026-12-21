@@ -30,6 +30,20 @@ The theme selector groups themes under Linux, MacOS, and Windows. Avalonia Fluen
 
 The SampleApp attaches the Avalonia Dev Tools for inspecting controls (open with F12).
 
+### Hot Reload
+
+The SampleApp enables [Avalonia Hot Reload](https://docs.avaloniaui.net/tools/hot-reload/) in Debug builds when an `AVALONIA_LICENSE_KEY` is configured as described below. The license must cover Hot Reload; the Community tier does not include it. Without a key, the app still builds, but Hot Reload is not included.
+
+The built-in file watcher applies `.axaml` edits even when running without a Hot Reload driver. For C# edits as well, use an IDE with .NET Hot Reload or run the following from the repository root:
+
+```bash
+dotnet watch --project samples/SampleApp/SampleApp.csproj
+```
+
+This starts the app from the project directory, so design-theme detection may fall back to the platform default.
+
+In VS Code, install C# Dev Kit and enable `csharp.experimental.debug.hotReload` and `csharp.debug.hotReloadOnSave` in settings. Visual Studio and Rider have different launch workflows; see the [Avalonia guide](https://docs.avaloniaui.net/tools/hot-reload/). C# changes are subject to .NET Hot Reload limitations.
+
 ## Avalonia Accelerate Controls
 
 We will soon start to add styles for at least some [Avalonia Accelerate](https://avaloniaui.net/accelerate) controls, starting with `TreeDataGrid` in the DevExpress theme.

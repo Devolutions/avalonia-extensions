@@ -41,6 +41,7 @@ public class App : Application
     private readonly Styles themeStylesContainer = [];
     private Styles? devExpressStyles;
     private Styles? fluentStyles;
+    private Styles? fluent2Styles;
     private Styles? linuxYaruStyles;
     private Styles? simpleStyles;
 
@@ -94,6 +95,7 @@ public class App : Application
         this.linuxYaruStyles = this.Resources["LinuxYaruStyles"] as Styles;
         this.devExpressStyles = this.Resources["DevExpressStyles"] as Styles;
         this.fluentStyles = this.Resources["FluentStyles"] as Styles;
+        this.fluent2Styles = this.Resources["Fluent2Styles"] as Styles;
         this.simpleStyles = this.Resources["SimpleStyles"] as Styles;
 
         GC.KeepAlive(typeof(Svg).Assembly);
@@ -127,10 +129,11 @@ public class App : Application
             "winuiclassic" => new WinUiClassicTheme(),
             "winuimica" => new WinUiMicaTheme(),
             "fluent" => new FluentTheme(),
+            "fluent2" => new Fluent2Theme(),
             "simple" => new SimpleTheme(),
             _ => throw new InvalidOperationException(
                 $"Unknown startup theme '{theme}' in page-catalog.jsonc. " +
-                "Expected one of: default, MacOS, MacOSClassic, MacOSLiquidGlass, DevExpress, Linux, WinUI, WinUiClassic, WinUiMica, Fluent, Simple."),
+                "Expected one of: default, MacOS, MacOSClassic, MacOSLiquidGlass, DevExpress, Linux, WinUI, WinUiClassic, WinUiMica, Fluent, Fluent2, Simple."),
         };
     }
 
@@ -376,6 +379,7 @@ public class App : Application
                     LinuxYaruTheme => app.linuxYaruStyles,
                     DevExpressTheme => app.devExpressStyles,
                     FluentTheme => app.fluentStyles,
+                    Fluent2Theme => app.fluent2Styles,
                     SimpleTheme => app.simpleStyles,
                     _ => null,
                 };
@@ -423,6 +427,13 @@ public class App : Application
                 }
 
                 oldWindow?.Hide();
+
+                // Detach the old content so its DynamicResource bindings don't resolve keys
+                // from the incoming theme with a different type (e.g. Fluent2's double-typed ScrollBarTrackCornerRadius).
+                if (oldWindow != null)
+                {
+                    oldWindow.Content = null;
+                }
 
                 if (styles == null)
                 {
@@ -654,6 +665,12 @@ public class FluentTheme : Theme
 {
     public override string Name => "Fluent";
     public override string DisplayName => "Avalonia Fluent";
+}
+
+public class Fluent2Theme : Theme
+{
+    public override string Name => "Fluent2";
+    public override string DisplayName => "Avalonia Fluent 2";
 }
 
 public class SimpleTheme : Theme

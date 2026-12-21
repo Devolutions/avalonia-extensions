@@ -34,6 +34,7 @@ public class MainWindowThemeSelectorTests
       Assert.Equal(
         [
           "Avalonia Fluent",
+          "Avalonia Fluent 2",
           "Avalonia Simple",
           "Linux",
           "Yaru",
@@ -55,6 +56,7 @@ public class MainWindowThemeSelectorTests
     finally
     {
       window.Close();
+      window.Content = null;
       Dispatcher.UIThread.RunJobs();
     }
   }
@@ -67,6 +69,7 @@ public class MainWindowThemeSelectorTests
   [InlineData("WinUiClassic")]
   [InlineData("WinUiMica")]
   [InlineData("Fluent")]
+  [InlineData("Fluent2")]
   [InlineData("Simple")]
   public void MainWindow_PopupFitsThemesAndNavigationScrollbarClearsBadges(string themeName)
   {
@@ -125,6 +128,7 @@ public class MainWindowThemeSelectorTests
     finally
     {
       window.Close();
+      window.Content = null;
       Dispatcher.UIThread.RunJobs();
       Windows11MicaDetector.SetTestOverride(null);
       App.SetTheme(new MacOsClassicTheme());
@@ -133,6 +137,7 @@ public class MainWindowThemeSelectorTests
 
   [AvaloniaTheory]
   [InlineData("Fluent")]
+  [InlineData("Fluent2")]
   [InlineData("Simple")]
   [InlineData("Linux")]
   [InlineData("MacOS")]
@@ -169,6 +174,7 @@ public class MainWindowThemeSelectorTests
     finally
     {
       window.Close();
+      window.Content = null;
       Dispatcher.UIThread.RunJobs();
       Windows11MicaDetector.SetTestOverride(null);
       App.SetTheme(new MacOsClassicTheme());

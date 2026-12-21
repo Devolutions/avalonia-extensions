@@ -48,6 +48,24 @@
       <StyleInclude Source="avares://Devolutions.AvaloniaControls/DefaultControlTemplates.axaml" />
       <local:SampleAppStyles />
     </Styles>
+    <Styles x:Key="Fluent2Styles">
+      <Styles>
+        <Styles.Resources>
+          <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+              <ResourceInclude Source="avares://SampleApp/StockThemeFallbackResources.axaml" />
+            </ResourceDictionary.MergedDictionaries>
+          </ResourceDictionary>
+        </Styles.Resources>
+      </Styles>
+      <actipro:ModernTheme AreNativeControlThemesEnabled="False" />
+      <Fluent2Theme />
+      <addons:DataGridFluentTheme />
+      <addons:TreeDataGridFluentTheme />
+      <addons:ColorPickerFluentTheme />
+      <StyleInclude Source="avares://Devolutions.AvaloniaControls/DefaultControlTemplates.axaml" />
+      <local:SampleAppStyles />
+    </Styles>
     <Styles x:Key="SimpleStyles">
       <Styles>
         <Styles.Resources>

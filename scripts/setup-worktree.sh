@@ -3,7 +3,11 @@
 # Run this once after creating a new worktree to get .claude/local/, .github/skills/local/,
 # .vscode/, and .env.
 #
-# Usage: bash scripts/setup-worktree.sh
+# Usage: bash scripts/setup-worktree.sh [main-checkout-path]
+#
+# The source checkout defaults to the main worktree derived from the shared .git dir.
+# Tools that keep their own clone (e.g. the GitHub Copilot desktop app) need an explicit
+# source: pass a path or set the AVALONIA_EXT_MAIN_CHECKOUT environment variable.
 
 set -e
 
@@ -15,6 +19,15 @@ if [[ "$GIT_COMMON_DIR" != /* ]]; then
   GIT_COMMON_DIR="$(pwd -P)/$GIT_COMMON_DIR"
 fi
 MAIN_REPO=$(dirname "$GIT_COMMON_DIR")
+
+OVERRIDE="${1:-${AVALONIA_EXT_MAIN_CHECKOUT:-}}"
+if [ -n "$OVERRIDE" ]; then
+  if [ ! -d "$OVERRIDE" ]; then
+    echo "Error: main checkout override not found: $OVERRIDE" >&2
+    exit 1
+  fi
+  MAIN_REPO="$OVERRIDE"
+fi
 
 if [ -z "$MAIN_REPO" ]; then
   echo "Error: could not determine main worktree path." >&2

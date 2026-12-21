@@ -2,7 +2,13 @@
 # Run this once after creating a new worktree to get .claude/local/, .github/skills/local/,
 # .vscode/, and .env.
 #
-# Usage: pwsh scripts/setup-worktree.ps1
+# Usage: pwsh scripts/setup-worktree.ps1 [-MainCheckout <path>]
+#
+# The source checkout defaults to the main worktree derived from the shared .git dir.
+# Tools that keep their own clone (e.g. the GitHub Copilot desktop app) need an explicit
+# source: pass -MainCheckout or set the AVALONIA_EXT_MAIN_CHECKOUT environment variable.
+
+param([string]$MainCheckout = $env:AVALONIA_EXT_MAIN_CHECKOUT)
 
 $ErrorActionPreference = "Stop"
 
@@ -20,6 +26,14 @@ if (-not [System.IO.Path]::IsPathRooted($gitCommonDir)) {
     $gitCommonDir = [System.IO.Path]::GetFullPath((Join-Path (Get-Location).Path $gitCommonDir))
 }
 $mainRepo = Split-Path $gitCommonDir -Parent
+
+if ($MainCheckout) {
+    if (-not (Test-Path -PathType Container $MainCheckout)) {
+        Write-Error "Main checkout override not found: $MainCheckout"
+        exit 1
+    }
+    $mainRepo = $MainCheckout
+}
 
 if (-not $mainRepo) {
     Write-Error "Could not determine main worktree path."

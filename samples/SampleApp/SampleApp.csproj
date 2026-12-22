@@ -46,6 +46,7 @@
 
         <PackageReference Include="Avalonia.Themes.Simple" Version="$(AvaloniaVersion)" />
         <PackageReference Include="Avalonia.Themes.Fluent" Version="$(AvaloniaVersion)" />
+        <PackageReference Include="Avalonia.Themes.Fluent2" Version="$(AvaloniaVersion)" />
     </ItemGroup>
 
     <ItemGroup>
@@ -89,6 +90,7 @@
         <!-- Avalonia core assemblies -->
         <TrimmerRootAssembly Include="Avalonia.Themes.Simple" />
         <TrimmerRootAssembly Include="Avalonia.Themes.Fluent" />
+        <TrimmerRootAssembly Include="Avalonia.Themes.Fluent2" />
         <TrimmerRootAssembly Include="Avalonia.Controls.DataGrid" />
 
         <!-- ActiPro assemblies -->

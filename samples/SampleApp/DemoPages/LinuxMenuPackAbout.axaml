@@ -58,7 +58,7 @@
     </Border>
 
     <StackPanel x:Name="SupportedDemoRoot"
-                IsVisible="{ext:ThemeIsOneOf 'Fluent, MacClassic, LiquidGlass, DevExpress, Linux, WinUI'}"
+                IsVisible="{ext:ThemeIsOneOf 'Fluent, Fluent2, MacClassic, LiquidGlass, DevExpress, Linux, WinUI'}"
                 Spacing="14">
       <demo:MenuPackIsolationDemoContent />
     </StackPanel>

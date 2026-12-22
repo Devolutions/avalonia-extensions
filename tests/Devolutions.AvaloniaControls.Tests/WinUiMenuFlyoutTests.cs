@@ -537,8 +537,7 @@ public class WinUiMenuFlyoutTests
             Assert.NotEqual(default, childSurface.BoxShadow);
             Assert.Equal(456, childSurface.MaxWidth);
             Assert.Equal(32, childSurface.MinHeight);
-            Assert.Equal(-12, popup.HorizontalOffset);
-            Assert.Equal(-4, popup.HorizontalOffset + childSurface.Margin.Left);
+            Assert.Equal(-3, popup.HorizontalOffset);
 
             var parentRight = surface.PointToScreen(new Point(surface.Bounds.Width, 0)).X;
             var submenuLeft = childSurface.PointToScreen(new Point(0, 0)).X;

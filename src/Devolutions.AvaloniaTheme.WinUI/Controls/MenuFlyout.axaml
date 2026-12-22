@@ -5,8 +5,9 @@
   <StreamGeometry x:Key="MenuFlyoutSubItemChevronPathData">M0,0 L1.25,0 L5.25,4 L1.25,8 L0,8 L4,4 Z</StreamGeometry>
   <BoxShadows x:Key="MenuFlyoutPresenterShadow">0 4 12 0 #40000000</BoxShadows>
   <Thickness x:Key="MenuFlyoutPresenterThemePadding">0,2</Thickness>
-  <!-- Compensate for the submenu surface's 8px shadow gutter and overlap the parent by 4px. -->
-  <x:Double x:Key="MenuFlyoutSubItemPopupHorizontalOffset">-12</x:Double>
+  <!-- Overlap the parent by ~4px. Since Avalonia 12.2 the popup placement already accounts for the
+       submenu surface's 8px shadow gutter, so the offset is no longer reduced to compensate for it. -->
+  <x:Double x:Key="MenuFlyoutSubItemPopupHorizontalOffset">-3</x:Double>
 
   <!-- Fluent assigns popup padding and chevron dimensions in its templates, so those
        parts are ported here; item states inherit Fluent except for independent hover and focus. -->

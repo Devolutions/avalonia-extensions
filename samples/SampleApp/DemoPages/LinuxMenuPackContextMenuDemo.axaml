@@ -26,6 +26,6 @@
     </Border>
 
     <demo:MenuPackContextMenuDemoContent x:Name="SupportedDemoRoot"
-                                         IsVisible="{ext:ThemeIsOneOf 'Fluent, MacClassic, LiquidGlass, DevExpress, Linux, WinUI'}" />
+                                         IsVisible="{ext:ThemeIsOneOf 'Fluent, Fluent2, MacClassic, LiquidGlass, DevExpress, Linux, WinUI'}" />
   </StackPanel>
 </UserControl>

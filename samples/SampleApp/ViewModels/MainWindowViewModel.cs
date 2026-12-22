@@ -86,6 +86,7 @@ public partial class MainWindowViewModel : ObservableObject
   public Theme[] AvailableThemes { get; } =
   [
     new FluentTheme(),
+    new Fluent2Theme(),
     new SimpleTheme(),
     new LinuxYaruTheme(),
     new MacOsTheme(),

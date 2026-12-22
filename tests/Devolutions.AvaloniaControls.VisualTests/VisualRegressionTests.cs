@@ -156,6 +156,7 @@ public class VisualRegressionTests
     "Linux" => new LinuxYaruTheme(),
     "DevExpress" => new DevExpressTheme(),
     "WinUiClassic" => new WinUiClassicTheme(),
+    "WinUiMica" when Environment.GetEnvironmentVariable("FLUENT2_AS_WINUIMICA") == "true" => new Fluent2Theme(),
     "WinUiMica" => new WinUiMicaTheme(),
     _ => throw new ArgumentException($"Unknown theme: {themeName}")
   };

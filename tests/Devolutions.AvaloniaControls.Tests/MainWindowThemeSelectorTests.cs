@@ -1,8 +1,10 @@
 namespace Devolutions.AvaloniaControls.Tests;
 
 using System.Linq;
+using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Presenters;
 using Avalonia.Headless.XUnit;
@@ -180,4 +182,53 @@ public class MainWindowThemeSelectorTests
       App.SetTheme(new MacOsClassicTheme());
     }
   }
+
+  [AvaloniaFact]
+  public void SetTheme_RecreatesDesktopMainWindow_WhenSwitchingBetweenMacOsAndFluent2()
+  {
+    Application app = Application.Current!;
+    IApplicationLifetime? originalLifetime = app.ApplicationLifetime;
+    ClassicDesktopStyleApplicationLifetime lifetime = new();
+    Theme fluent2 = new MainWindowViewModel().AvailableThemes.Single(theme => theme.Name == "Fluent2");
+
+    App.SetTheme(new MacOsClassicTheme());
+    MainWindow first = new() { DataContext = new MainWindowViewModel() };
+    lifetime.MainWindow = first;
+    SetLifetime(app, lifetime);
+
+    try
+    {
+      first.Show();
+      Dispatcher.UIThread.RunJobs();
+
+      App.SetTheme(fluent2);
+      Dispatcher.UIThread.RunJobs();
+      Window second = Assert.IsType<MainWindow>(lifetime.MainWindow);
+      Assert.NotSame(first, second);
+      Assert.True(second.IsVisible);
+      Assert.Equal("Fluent2", App.CurrentTheme?.Name);
+
+      App.SetTheme(new MacOsClassicTheme());
+      Dispatcher.UIThread.RunJobs();
+      Window third = Assert.IsType<MainWindow>(lifetime.MainWindow);
+      Assert.NotSame(second, third);
+      Assert.True(third.IsVisible);
+    }
+    finally
+    {
+      SetLifetime(app, originalLifetime);
+      foreach (Window window in new[] { first, lifetime.MainWindow! })
+      {
+        window.Close();
+        window.Content = null;
+      }
+
+      Dispatcher.UIThread.RunJobs();
+      App.SetTheme(new MacOsClassicTheme());
+    }
+  }
+
+  // The public setter throws once the application is initialized, which headless tests always are.
+  private static void SetLifetime(Application app, IApplicationLifetime? lifetime) =>
+    typeof(Application).GetField("_applicationLifetime", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(app, lifetime);
 }
